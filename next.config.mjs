@@ -1,5 +1,5 @@
 // Pages that also have a Markdown version for agents, served from app/md.
-const MD_PAGES = ['/stocks', '/stocks/:symbol', '/indices/:slug', '/topmovers', '/credits', '/signup', '/login'];
+const MD_PAGES = ['/stocks', '/stocks/:symbol', '/indices/:slug', '/topmovers', '/credits'];
 const WANTS_MD = [{ type: 'header', key: 'accept', value: '(.*)text/markdown(.*)' }];
 
 // Tells agents where Foursight's API, MCP server and docs are (RFC 8288).
@@ -29,6 +29,10 @@ const nextConfig = {
         ...MD_PAGES.map((source) => ({ source: `${source}.md`, destination: `/md${source}` })),
       ],
     };
+  },
+  // There's no sign-in any more: old links and bookmarks go to the practice account.
+  async redirects() {
+    return ['/login', '/signup', '/logout', '/auth/:path*'].map((source) => ({ source, destination: '/dashboard', permanent: false }));
   },
   async headers() {
     return [

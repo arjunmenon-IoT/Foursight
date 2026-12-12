@@ -20,7 +20,7 @@ export default function Footer() {
   const landing = usePathname() === "/";
   const year = new Date().getFullYear();
 
-  // On phones the footer is one short centred line, signed in or not, so it never stacks
+  // On phones the footer is one short centred line, so it never stacks
   // or wraps above the tab bar or the Buy/Sell bar. Larger screens get the full footer.
   return (
     <footer className={cn(wrap, "mt-10 md:mt-16 text-sm text-muted-foreground")}>

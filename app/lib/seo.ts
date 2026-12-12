@@ -10,7 +10,7 @@ export const HOME_CARD = "/og/page/home";
  * shared fields back in, and sets the canonical address.
  */
 /** Public pages that agents can also read as Markdown (see next.config.mjs and app/md). */
-const MD_PATH = /^\/(stocks(\/[^/]+)?|indices\/[^/]+|topmovers|credits|signup|login)?$/;
+const MD_PATH = /^\/(stocks(\/[^/]+)?|indices\/[^/]+|topmovers|credits)?$/;
 export const markdownAlternate = (path: string) =>
   MD_PATH.test(path) ? { "text/markdown": path === "/" ? "/index.md" : `${path}.md` } : undefined;
 
@@ -53,7 +53,7 @@ export function pageMeta({
   };
 }
 
-/** Pages behind a sign-in. They carry no value in search and must not be indexed. */
+/** Pages showing a visitor's own practice account. They carry no value in search and must not be indexed. */
 export function privateMeta(title: string): Metadata {
   return { title, robots: { index: false, follow: false } };
 }

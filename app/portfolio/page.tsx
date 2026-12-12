@@ -1,5 +1,4 @@
 "use client";
-import { RequireLogin } from "@/app/components/ds/RequireLogin";
 import { useEffect, useState } from "react";
 import { Segmented } from "@/app/components/ds/Segmented";
 import { Page, Section } from "@/app/components/ds/Section";
@@ -15,7 +14,25 @@ import { OrderRow } from "./OrderRow";
 import { MarketToday } from "./MarketToday";
 import { WaitingNote } from "./WaitingOrders";
 
-function PortfolioPageInner() {
+const NO_HOLDINGS = (
+  <Empty title="You don't own any stocks yet" body="Find a company you know and buy a few shares with your practice money." action="Explore stocks" href="/stocks" />
+);
+
+// As tall as the switch beside the title, so the line doesn't grow when the switch arrives.
+const HOLDINGS_HEADER = "flex items-center justify-between gap-4 min-h-[43px] pb-2.5 border-b border-border";
+
+function Columns({ last }: { last: string }) {
+  return (
+    <div className="hidden md:grid grid-cols-[minmax(0,1fr)_100px_120px_180px] gap-4 text-xs text-muted-foreground py-2.5 border-b border-border">
+      <span>Stock</span>
+      <span className="text-right">Avg price</span>
+      <span className="text-right">Value</span>
+      <span className="text-right">{last}</span>
+    </div>
+  );
+}
+
+export default function PortfolioPage() {
   const [sum, setSum] = useState<Summary | null>(null);
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -112,17 +129,21 @@ function PortfolioPageInner() {
             ready={!!sum}
             fallback={
               <section className="min-w-0">
-                <div className="flex items-center justify-between gap-4 pb-2.5 border-b border-border">
+                <div className={HOLDINGS_HEADER}>
                   <h2 className="font-display text-xl font-semibold tracking-tight">Holdings</h2>
                 </div>
-                <RowSkeleton rows={5} hold="pf-holdings" />
+                <div className="has-account">
+                  <Columns last="Return" />
+                  <RowSkeleton rows={5} hold="pf-holdings" />
+                </div>
+                <div className="no-account">{NO_HOLDINGS}</div>
               </section>
             }
           >
           <section className="min-w-0">
             {/* Each holding, apart from the totals above: the header is just the count and
                 the switch between the return since buying and today's change. */}
-            <div className="flex items-center justify-between gap-4 pb-2.5 border-b border-border">
+            <div className={HOLDINGS_HEADER}>
               <h2 className="font-display text-xl font-semibold tracking-tight">
                 Holdings
                 {sum && sum.positions.length > 0 && <span className="ml-2 font-sans text-sm font-medium text-muted-foreground">{sum.positions.length}</span>}
@@ -141,12 +162,7 @@ function PortfolioPageInner() {
             </div>
             {!sum ? null : sum.positions.length ? (
               <div>
-                <div className="hidden md:grid grid-cols-[minmax(0,1fr)_100px_120px_180px] gap-4 text-xs text-muted-foreground py-2.5 border-b border-border">
-                  <span>Stock</span>
-                  <span className="text-right">Avg price</span>
-                  <span className="text-right">Value</span>
-                  <span className="text-right">{view === "total" ? "Return" : "Today"}</span>
-                </div>
+                <Columns last={view === "total" ? "Return" : "Today"} />
                 {sum.positions.map((p, i) => {
                   const amt = view === "total" ? p.pnl : p.dayChange;
                   const before = p.value - p.dayChange;
@@ -179,7 +195,7 @@ function PortfolioPageInner() {
                 })}
               </div>
             ) : (
-              <Empty title="You don't own any stocks yet" body="Find a company you know and buy a few shares with your practice money." action="Explore stocks" href="/stocks" />
+              NO_HOLDINGS
             )}
           </section>
           </Hold>
@@ -219,7 +235,7 @@ function TopSkeleton() {
   return (
     <div aria-hidden>
       <SkeletonText className="num big-num mt-2" bar="w-60" />
-      <SkeletonText className="mt-3 text-base" bar="w-44" />
+      <SkeletonText className="has-account mt-3 text-base" bar="w-44" />
       <div className="mt-6 rounded-[24px] bg-muted p-4 md:p-5">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-3.5">
           {[0, 1, 2, 3].map((i) => (
@@ -232,13 +248,5 @@ function TopSkeleton() {
         <Skeleton className={`mt-4 h-1.5 w-full ${bar}`} />
       </div>
     </div>
-  );
-}
-
-export default function PortfolioPage() {
-  return (
-    <RequireLogin>
-      <PortfolioPageInner />
-    </RequireLogin>
   );
 }

@@ -13,7 +13,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: `${SITE_NAME}: ${TAGLINE}`,
     short_name: SITE_NAME,
     description: "Practice trading NSE stocks with ₹2.5 lakh of virtual money.",
-    start_url: "/?source=app",
+    start_url: "/dashboard?source=app",
     scope: "/",
     display: "standalone",
     background_color: "#0a0b0d",

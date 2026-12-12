@@ -13,6 +13,7 @@ Foursight is a powerful web application designed to empower Indian stock market 
 
 ### Key Features:
 
+- **No Sign-up:** Open it and start with ₹2.5 lakh of virtual money. Your trades and watchlist are saved in your browser.
 - **Live Data:** Make informed decisions with real-time market updates for a vast selection of Indian stocks.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-desktop-dark.webp">
@@ -33,6 +34,7 @@ Foursight is a powerful web application designed to empower Indian stock market 
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/topmovers-desktop-dark.webp">
     <img alt="Top Movers" src="docs/screenshots/topmovers-desktop-light.webp">
   </picture>
+- **Market Mood:** A fear and greed score from India VIX, FII flows, the Nifty put-call ratio, breadth and momentum, plus news sentiment on every stock page.
 - **Portfolio Management:** Build and customize your own virtual portfolios, track your paper trades, and monitor your overall performance.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/portfolio-desktop-dark.webp">

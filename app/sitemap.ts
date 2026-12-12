@@ -3,15 +3,14 @@ import { symbols } from "./components/symbols";
 import { absolute } from "./lib/site";
 import { INDICES } from "./lib/indices";
 
-// Public pages plus one page per stock. Signed-in pages are left out.
+// Public pages plus one page per stock. Pages of the visitor's own account are left out.
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
   const pages: MetadataRoute.Sitemap = [
     { url: absolute("/"), lastModified: now, changeFrequency: "daily", priority: 1 },
     { url: absolute("/stocks"), lastModified: now, changeFrequency: "daily", priority: 0.8 },
     { url: absolute("/topmovers"), lastModified: now, changeFrequency: "daily", priority: 0.8 },
-    { url: absolute("/signup"), changeFrequency: "yearly", priority: 0.5 },
-    { url: absolute("/login"), changeFrequency: "yearly", priority: 0.3 },
+    { url: absolute("/sentiment"), lastModified: now, changeFrequency: "daily", priority: 0.8 },
     { url: absolute("/credits"), changeFrequency: "yearly", priority: 0.2 },
   ];
   for (const i of INDICES) {

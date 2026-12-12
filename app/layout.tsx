@@ -33,8 +33,6 @@ import Footer from "./components/Footer";
 import TabBar from "./components/navbar/TabBar";
 import { PwaSetup } from "./components/pwa/PwaSetup";
 import { WebMcp } from "./components/agent/WebMcp";
-import { AuthSync } from "./components/auth/AuthState";
-import { AUTH_SCRIPT } from "./lib/auth-script";
 import { AUTHOR_URL, DESCRIPTION, SITE_NAME, SITE_URL, TAGLINE, absolute } from "./lib/site";
 import { HOME_CARD } from "./lib/seo";
 
@@ -121,8 +119,8 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        {/* Sets <html data-auth> from the sign-in cookie before anything paints. */}
-        <script dangerouslySetInnerHTML={{ __html: `${AUTH_SCRIPT};${HOLD_SCRIPT}` }} />
+        {/* Gives blocks that depend on the account last visit's height before anything paints. */}
+        <script dangerouslySetInnerHTML={{ __html: HOLD_SCRIPT }} />
         {/* Everything agents can use here: MCP server, search, skill and docs. */}
         <link rel="ai-catalog" href="/.well-known/ai-catalog.json" type="application/json" />
         <link rel="api-catalog" href="/.well-known/api-catalog" />
@@ -139,7 +137,6 @@ export default function RootLayout({
             {modal}
             <SearchHost />
           </div>
-          <AuthSync />
           <Toaster />
           <PwaSetup />
           <WebMcp />

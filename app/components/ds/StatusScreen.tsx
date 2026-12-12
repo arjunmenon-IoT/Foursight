@@ -2,7 +2,7 @@ import { cn } from "@/app/lib/utils";
 import { LogoMark } from "./Logo";
 
 /**
- * The one look for screens that stand between pages: signing in or out, a page that isn't
+ * The one look for screens that stand between pages: a page that isn't
  * there, a page that crashed. Same as the offline page (public/offline.html): the logo,
  * a heading, one line, then either the actions or a calm spinner.
  *

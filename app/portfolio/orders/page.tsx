@@ -1,6 +1,5 @@
 "use client";
 import { AutoHeight } from "@/app/components/ds/AutoHeight";
-import { RequireLogin } from "@/app/components/ds/RequireLogin";
 import { useEffect, useMemo, useState } from "react";
 import { Page, PageTitle } from "@/app/components/ds/Section";
 import { Segmented } from "@/app/components/ds/Segmented";
@@ -16,7 +15,9 @@ import { toast } from "@/app/components/ds/Toast";
 import { Download } from "lucide-react";
 import { downloadOrders } from "@/app/lib/orders-csv";
 
-function OrdersPageInner() {
+const NO_ORDERS = <Empty title="No orders yet" body="When you buy or sell, each trade shows up here." action="Explore stocks" href="/stocks" />;
+
+export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [next, setNext] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -85,17 +86,15 @@ function OrdersPageInner() {
             { value: "SELL", label: "Sold" },
           ]}
         />
-        {/* Kept in place, unseen, while orders load, so the row's height doesn't change. */}
-        {(orders === null || orders.length > 0) && (
-          <Button variant="secondary" size="sm" onClick={exportCsv} disabled={exporting || !orders} aria-label="Download CSV of your orders" className={orders ? undefined : "invisible"}>
-            <Download className="h-4 w-4" />
-            {exporting ? "Saving…" : "CSV"}
-          </Button>
-        )}
+        {/* Kept in place, unseen, until there are orders, so the row's height doesn't change. */}
+        <Button variant="secondary" size="sm" onClick={exportCsv} disabled={exporting || !orders?.length} aria-label="Download CSV of your orders" className={orders?.length ? undefined : "invisible"}>
+          <Download className="h-4 w-4" />
+          {exporting ? "Saving…" : "CSV"}
+        </Button>
       </div>
       <WaitingOrders side={side} />
       <AutoHeight>
-      <Hold id="orders-list" ready={!!orders || failed} fallback={<RowSkeleton rows={8} hold="orders-list" />}>
+      <Hold id="orders-list" ready={!!orders || failed} fallback={<RowSkeleton rows={8} hold="orders-list" />} empty={NO_ORDERS}>
       {failed && !orders ? (
         <LoadError what="your orders" onRetry={() => setAttempt((n) => n + 1)} />
       ) : !orders ? null : days.length ? (
@@ -115,18 +114,10 @@ function OrdersPageInner() {
           )}
         </div>
       ) : (
-        <Empty title="No orders yet" body="When you buy or sell, each trade shows up here." action="Explore stocks" href="/stocks" />
+        NO_ORDERS
       )}
       </Hold>
       </AutoHeight>
     </Page>
-  );
-}
-
-export default function OrdersPage() {
-  return (
-    <RequireLogin>
-      <OrdersPageInner />
-    </RequireLogin>
   );
 }

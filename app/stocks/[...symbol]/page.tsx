@@ -15,14 +15,11 @@ import { Sheet } from "@/app/components/ds/Sheet";
 import { Skeleton, SkeletonText } from "@/app/components/ds/Skeleton";
 import { Hold } from "@/app/components/ds/Hold";
 import {
-  addToWatchlist,
-  removeFromWatchlist,
-  getWatchlist,
   getCandles,
   getMovers,
   getQuote,
-  statusOf,
-  getToken,
+  isWatched,
+  setWatched,
   type Candles,
   type Movers,
   type Quote,
@@ -30,17 +27,15 @@ import {
 } from "@/app/lib/api";
 import { compact, price } from "@/app/lib/format";
 import { cn } from "@/app/lib/utils";
-import { useLoggedIn } from "@/app/hooks/useLoggedIn";
-import { AuthSwitch, SignedIn } from "@/app/components/auth/AuthState";
 import { haptic } from "@/app/lib/haptics";
 import { useMarketStatus } from "@/app/hooks/useMarketStatus";
-import { cachedWatchlist, rememberFollow, saveWatchlist } from "@/app/lib/watch-cache";
 import { companyName, retiredSymbol } from "@/app/lib/names";
 import { OrderTicket, type Side } from "./parts/OrderTicket";
 import { Depth } from "./parts/Depth";
 import { YourPosition } from "./parts/YourPosition";
 import { WaitingNote } from "@/app/portfolio/WaitingOrders";
 import { PastYear, PastYearSkeleton } from "./parts/PastYear";
+import { StockSentiment } from "./parts/StockSentiment";
 import { AppBar } from "@/app/components/ds/AppBar";
 
 export const runtime = "edge";
@@ -60,12 +55,10 @@ export default function StockPage({ params }: { params: Promise<{ symbol: string
   const [movers, setMovers] = useState<Movers | null>(null);
   const [side, setSide] = useState<Side>("BUY");
   const [sheet, setSheet] = useState(false);
-  const [loginPrompt, setLoginPrompt] = useState(false);
   const [following, setFollowing] = useState<boolean | null>(null);
   const [attempt, setAttempt] = useState(0);
   // Ticks every minute, so "Live" turns to "Delayed" if the quotes stop coming.
   const [now, setNow] = useState(() => Date.now());
-  const loggedIn = useLoggedIn();
   const market = useMarketStatus();
 
   useEffect(() => {
@@ -88,22 +81,10 @@ export default function StockPage({ params }: { params: Promise<{ symbol: string
     return () => clearInterval(t);
   }, [symbol, market?.open]);
 
-  // Whether this stock is on the watchlist: from this browser's copy when there is one.
-  useEffect(() => {
-    if (!loggedIn || !symbol) return setFollowing(null);
-    const cached = cachedWatchlist();
-    if (cached) return setFollowing(cached.has(symbol));
-    getWatchlist()
-      .then((items) => {
-        const set = new Set(items.map((w) => w.symbol));
-        saveWatchlist(set);
-        setFollowing(set.has(symbol));
-      })
-      .catch(() => setFollowing(null));
-  }, [loggedIn, symbol]);
+  // Whether this stock is on the watchlist. Read after mount, since the server can't know.
+  useEffect(() => setFollowing(isWatched(symbol)), [symbol]);
 
   const openTicket = useCallback((s: Side) => {
-    if (!getToken()) return setLoginPrompt(true);
     setSide(s);
     if (window.matchMedia("(min-width: 1024px)").matches) {
       document.getElementById("qty")?.focus();
@@ -113,34 +94,17 @@ export default function StockPage({ params }: { params: Promise<{ symbol: string
   }, []);
 
   const watch = useCallback(() => {
-    if (!getToken()) return setLoginPrompt(true);
-    haptic("select");
     const on = !following;
-    // The star changes at once; it goes back if the server says no.
+    try {
+      setWatched(symbol, on);
+    } catch {
+      haptic("error");
+      toast.error({ title: on ? "Couldn't add it. Try again." : "Couldn't remove it. Try again." });
+      return;
+    }
+    haptic("success");
     setFollowing(on);
-    const done = () => {
-      haptic("success");
-      rememberFollow(symbol, on);
-    };
-    const req = on
-      ? addToWatchlist(symbol).catch((err) => {
-          // Already there: that's what was wanted.
-          if (statusOf(err) !== 409) throw err;
-        })
-      : removeFromWatchlist(symbol).catch((err) => {
-          if (statusOf(err) !== 404) throw err;
-        });
-    req.then(
-      () => {
-        done();
-        toast.success({ title: on ? `${symbol} is on your watchlist` : `Removed ${symbol} from your watchlist`, action: on ? { label: "View", href: "/watchlist" } : undefined });
-      },
-      () => {
-        haptic("error");
-        setFollowing(!on);
-        toast.error({ title: on ? "Couldn't add it. Try again." : "Couldn't remove it. Try again." });
-      }
-    );
+    toast.success({ title: on ? `${symbol} is on your watchlist` : `Removed ${symbol} from your watchlist`, action: on ? { label: "View", href: "/watchlist" } : undefined });
   }, [symbol, following]);
 
   // B, S and W keyboard shortcuts.
@@ -302,12 +266,10 @@ export default function StockPage({ params }: { params: Promise<{ symbol: string
             rupees
           />
 
-          {/* A gap, not space-y: the sign-in wrappers use display: contents, which takes no margin. */}
+          {/* A gap, not space-y: parts that are absent must leave no margin behind. */}
           <div className="mt-14 flex flex-col gap-14">
-            <SignedIn>
-              <WaitingNote symbol={symbol} className="rounded-2xl bg-muted px-4 py-3" />
-              <YourPosition symbol={symbol} quote={quote} />
-            </SignedIn>
+            <WaitingNote symbol={symbol} className="rounded-2xl bg-muted px-4 py-3" />
+            <YourPosition symbol={symbol} quote={quote} />
             <Section title="Today">
               {quote ? (
                 <div className="mb-6">
@@ -353,6 +315,8 @@ export default function StockPage({ params }: { params: Promise<{ symbol: string
             <Section title="Order book">
               <Depth symbol={symbol} hold="depth" />
             </Section>
+
+            <StockSentiment key={symbol} symbol={symbol} />
           </div>
         </div>
 
@@ -360,14 +324,9 @@ export default function StockPage({ params }: { params: Promise<{ symbol: string
           <div className="sticky top-24 space-y-12">
             <div>
               <h2 className="font-display text-xl font-semibold mb-4">Trade {symbol}</h2>
-              <AuthSwitch
-                signedIn={
-                  <Hold id="ticket" ready={!!quote} fallback={<Skeleton className="h-64 w-full !rounded-none" />}>
-                    {quote && <OrderTicket symbol={symbol} ltp={quote.ltp} side={side} onSide={setSide} />}
-                  </Hold>
-                }
-                signedOut={<SignInNudge />}
-              />
+              <Hold id="ticket" ready={!!quote} fallback={<Skeleton className="h-64 w-full !rounded-none" />}>
+                {quote && <OrderTicket symbol={symbol} ltp={quote.ltp} side={side} onSide={setSide} />}
+              </Hold>
             </div>
             {movers && (
               <Section title="Moving today" action="See all" href="/topmovers">
@@ -401,10 +360,6 @@ export default function StockPage({ params }: { params: Promise<{ symbol: string
       <Sheet open={sheet} onClose={() => setSheet(false)} title={`${side === "BUY" ? "Buy" : "Sell"} ${symbol}`}>
         {quote && <OrderTicket symbol={symbol} ltp={quote.ltp} side={side} onSide={setSide} onDone={() => setSheet(false)} />}
       </Sheet>
-
-      <Sheet open={loginPrompt} onClose={() => setLoginPrompt(false)} title="Sign in to trade">
-        <SignInNudge />
-      </Sheet>
     </div>
   );
 }
@@ -428,22 +383,4 @@ function opensLine(label?: string) {
   if (!m) return label;
   const opens = m[2].charAt(0).toUpperCase() + m[2].slice(1);
   return m[1] ? `${m[1]} · ${opens}` : opens;
-}
-
-function SignInNudge() {
-  return (
-    <div>
-      <p className="text-muted-foreground">
-        You get ₹2.5 lakh of practice money to buy and sell with. Nothing real is at stake.
-      </p>
-      <div className="mt-5 flex gap-2">
-        <LinkButton href="/signup" className="flex-1">
-          Get started
-        </LinkButton>
-        <LinkButton href="/login" variant="secondary" className="flex-1">
-          Sign in
-        </LinkButton>
-      </div>
-    </div>
-  );
 }

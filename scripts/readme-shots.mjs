@@ -5,10 +5,9 @@
 //   node readme-shots.mjs <siteUrl> <outDir>  # take the screenshots of a built site
 //
 // Build the site with NEXT_PUBLIC_API_URL=http://127.0.0.1:4010/api/v1. The backend here
-// answers account routes (holdings, orders, watchlist, profile) from the sample account
-// below, priced at today's live quotes, and passes every market route to the live backend,
-// so charts, movers and indices are real. Nothing from a real account is ever shown, and
-// no order, sign-in or account change reaches the live backend.
+// passes every market route to the live backend, so charts, movers and indices are real. The
+// account is the sample below, priced at today's live quotes and put in the browser's
+// localStorage, where the site keeps it.
 //
 // Writes WebP files named <page>-<desktop|phone>-<light|dark>.webp into outDir.
 // Env: SHOTS ("landing,stock") to take only some.
@@ -30,7 +29,7 @@ const HOLDINGS = [
   ["TITAN", 8, 1.05],
 ];
 const WATCHLIST = ["TCS", "ICICIBANK", "SBIN", "LT", "SUNPHARMA", "MARUTI"];
-const START_CASH = 250000; // what every new account starts with
+const START_CASH = 250000; // what everyone starts with
 const DAY = 86400000;
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -52,55 +51,21 @@ async function sampleAccount() {
   console.log(`sample account priced from ${Object.keys(q).length} live quotes`);
   const now = Date.now();
   const price = (s) => Number(q[s]?.price ?? 0);
-  const change = (s) => Number(q[s]?.change ?? 0);
-  const changePct = (s) => Number(q[s]?.changePct ?? 0);
 
   const holdings = HOLDINGS.filter(([s]) => price(s) > 0).map(([s, qty, f]) => ({ s, qty, avg: round2(price(s) * f) }));
   const spent = round2(holdings.reduce((t, h) => t + h.qty * h.avg, 0));
-  const orders = holdings.map((h, i) => ({ id: i + 1, s: h.s, qty: h.qty, price: h.avg, side: "BUY", at: now - (holdings.length - i) * 3 * DAY }));
+  const orders = holdings.map((h, i) => ({ id: i + 1, symbol: h.s, quantity: h.qty, price: h.avg, side: "BUY", time: now - (holdings.length - i) * 3 * DAY }));
 
   return {
-    "/auth/verifyToken": { valid: true },
-    "/auth/getAccountDetails": {
-      scrips: holdings.map((h) => ({ scrip: h.s, quantity: h.qty, buyPrice: h.avg })),
-      orderBook: orders.map((o) => ({ scrip: o.s, quantity: o.qty, price: o.price, type: o.side, time: new Date(o.at).toISOString() })),
-      spentCash: spent,
-      remainingCash: round2(START_CASH - spent),
-    },
-    "/transaction/getAccountProfit": {
-      overallProfit: round2(holdings.reduce((t, h) => t + (price(h.s) - h.avg) * h.qty, 0)),
-      profitArray: holdings.map((h) => ({
-        scrip: h.s,
-        ltp: price(h.s),
-        profit: round2((price(h.s) - h.avg) * h.qty),
-        profitPerShare: round2(price(h.s) - h.avg),
-        dayChange: change(h.s),
-        dayChangePerc: changePct(h.s),
-      })),
-    },
-    "/getWatchList": Object.fromEntries(
-      WATCHLIST.filter((s) => price(s) > 0).map((s, i) => [i, { symbol: s, ltp: price(s), dayChange: change(s), dayChangePerc: changePct(s) }]),
-    ),
-    "/me/orders": {
-      orders: [...orders].reverse().map((o) => ({ id: o.id, symbol: o.s, quantity: o.qty, pricePaise: Math.round(o.price * 100), side: o.side, executedAt: new Date(o.at).toISOString() })),
-      nextBefore: null,
-    },
-    "/me/pending": { orders: [], queueing: true },
-    "/me/profile": {
-      displayName: "Demo",
-      handle: "demo",
-      email: "demo@example.com",
-      avatar: "initials",
-      photoUrl: null,
-      signIn: { password: true, google: false },
-      hideFromLeaderboards: true,
-      handleChangeableFrom: null,
-    },
+    name: "Demo",
+    cash: round2(START_CASH - spent),
+    holdings: holdings.map((h) => ({ symbol: h.s, quantity: h.qty, avgPrice: h.avg })),
+    orders,
+    pending: [],
+    watch: WATCHLIST,
+    nextId: orders.length + 1,
   };
 }
-
-// Anything that reads or changes an account, other than the sample answers above, stays here.
-const ACCOUNT = /^\/(auth|me|transaction|getWatchList|getPortfolioDetails|login|register|logout)(\/|$)/;
 
 /* ─── Backend ──────────────────────────────────────────────────────── */
 
@@ -113,7 +78,6 @@ const readBody = (req) =>
   });
 
 if (process.argv[2] === "serve") {
-  const account = await sampleAccount();
   const cors = {
     "access-control-allow-origin": "*",
     "access-control-allow-headers": "*",
@@ -122,15 +86,9 @@ if (process.argv[2] === "serve") {
   http
     .createServer(async (req, res) => {
       const url = new URL(req.url, "http://x");
-      const path = url.pathname.replace(/^\/api\/v[12]/, "");
       if (req.method === "OPTIONS") {
         res.writeHead(204, cors);
         return res.end();
-      }
-      if (ACCOUNT.test(path)) {
-        const body = account[path];
-        res.writeHead(body ? 200 : 404, { ...cors, "content-type": "application/json" });
-        return res.end(JSON.stringify(body ?? { message: "not in the sample account" }));
       }
       // Market routes: v2 ones are GETs, the older v1 ones are POSTs with a small JSON body.
       if (req.method !== "GET" && req.method !== "POST") {
@@ -169,7 +127,7 @@ async function shoot() {
   const OUT = process.argv[3] || "screenshots";
   fs.mkdirSync(OUT, { recursive: true });
 
-  // [name, path, signed in, devices], as the README uses them.
+  // [name, path, with the sample account, devices], as the README uses them.
   const PAGES = [
     ["landing", "/", false, ["desktop"]],
     ["dashboard", "/dashboard", true, ["desktop", "phone"]],
@@ -185,19 +143,9 @@ async function shoot() {
   };
   const ONLY = process.env.SHOTS ? new Set(process.env.SHOTS.split(",")) : null;
 
-  const b64url = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  const TOKEN = `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url({ username: "demo", clientID: "c-demo", email: "demo@example.com", exp: 4102444800 })}.sig`;
-  const host = new URL(BASE).hostname;
-  const SESSION = ["token", "clientID", "username", "email"].map((name, i) => ({
-    name,
-    value: [TOKEN, "c-demo", "demo", "demo@example.com"][i],
-    domain: host,
-    path: "/",
-    sameSite: "Lax",
-  }));
-
+  const account = await sampleAccount();
   const browser = await chromium.launch();
-  for (const [name, path, signedIn, devices] of PAGES) {
+  for (const [name, path, sample, devices] of PAGES) {
     if (ONLY && !ONLY.has(name)) continue;
     for (const device of devices) {
       const d = DEVICES[device];
@@ -211,15 +159,15 @@ async function shoot() {
           timezoneId: "Asia/Kolkata",
           locale: "en-IN",
         });
-        if (signedIn) await ctx.addCookies(SESSION);
+        if (sample) await ctx.addInitScript((a) => localStorage.setItem("fs-account:v1", JSON.stringify(a)), account);
         await ctx.addInitScript((t) => {
           try {
             localStorage.setItem("theme", t);
           } catch {}
         }, theme);
         const page = await ctx.newPage();
-        // Analytics and Google sign-in have nothing to show here.
-        await page.route(/\/_vercel\/|accounts\.google\.com|challenges\.cloudflare\.com/, (r) => r.abort());
+        // Analytics has nothing to show here.
+        await page.route(/\/_vercel\//, (r) => r.abort());
         try {
           await page.goto(BASE + path, { waitUntil: "networkidle", timeout: 45000 });
         } catch {}

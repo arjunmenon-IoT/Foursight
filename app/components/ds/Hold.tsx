@@ -42,6 +42,7 @@ export function Hold({
   fallback,
   children,
   collapse,
+  empty,
   className,
 }: {
   /** Letters, digits, dashes and underscores; unique on the site. */
@@ -53,6 +54,8 @@ export function Hold({
   collapse?: boolean;
   ready: boolean;
   fallback: React.ReactNode;
+  /** What the block shows when the account has nothing for it, drawn at once on a first visit. */
+  empty?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
 }) {
@@ -63,7 +66,7 @@ export function Hold({
     const save = () => {
       // Nothing inside (a block that turned out absent): next time, take no room.
       if (collapse && !el.childElementCount) return forget(id);
-      // Not shown (the other sign-in branch, a hidden tab): nothing to learn.
+      // Not shown (a hidden tab): nothing to learn.
       if (!el.getClientRects().length) return;
       remember(id, Math.round(el.getBoundingClientRect().height));
     };
@@ -77,7 +80,14 @@ export function Hold({
       <>
         {collapse && <style>{`html:not([data-hold-${id}]) #hold-${id}{display:none}`}</style>}
         <div id={collapse ? `hold-${id}` : undefined} aria-busy className={cn("overflow-hidden", className)} style={{ height: `var(--hold-${id})` }}>
-          {fallback}
+          {empty ? (
+            <>
+              <div className="has-account contents">{fallback}</div>
+              <div className="no-account contents">{empty}</div>
+            </>
+          ) : (
+            fallback
+          )}
         </div>
       </>
     );

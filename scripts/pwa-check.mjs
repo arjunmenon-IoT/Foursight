@@ -63,7 +63,7 @@ const { installabilityErrors } = await cdp.send("Page.getInstallabilityErrors");
 ok(installabilityErrors.length === 0, `installable (${installabilityErrors.map((e) => e.errorId).join(", ") || "no errors"})`);
 
 // Visit a few more pages so the worker has a chance to store things, then look at what it kept.
-for (const path of ["/stocks", "/login", "/stocks/RELIANCE"]) {
+for (const path of ["/stocks", "/dashboard", "/stocks/RELIANCE"]) {
   await page.goto(BASE + path, { waitUntil: "load" }).catch(() => {});
   await page.waitForTimeout(1000);
 }

@@ -18,10 +18,7 @@ const PAGES: Record<string, (open: boolean) => Promise<Copy> | Copy> = {
   home: () => ({ title: "Paper trading for Indian stocks", sub: "₹2.5 lakh of practice money, live NSE prices." }),
   stocks: () => ({ big: count, title: "NSE stocks to practice on", sub: "Search any company and trade it with virtual money." }),
   search: () => ({ title: "Search NSE stocks", sub: "Find any company by name or symbol." }),
-  // TASA Orbiter has no ₹ sign, so a ₹ figure in a heading stands alone: a fallback font draws
-  // the sign, and a space after it would collapse.
-  signup: () => ({ big: "₹2,50,000", title: "of practice money, free", sub: "No card and no real money." }),
-  login: () => ({ title: "Pick up where you left off", sub: "Log in to your paper trading portfolio." }),
+  sentiment: () => ({ title: "Fear or greed today?", sub: "India VIX, FII flows, options and headlines in one place." }),
   credits: () => ({ title: "Credits", sub: "The people and open-source projects behind Foursight." }),
   topmovers: async (open) => {
     const top = await topGainers(3);

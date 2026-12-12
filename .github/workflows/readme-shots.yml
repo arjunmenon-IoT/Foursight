@@ -37,7 +37,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
           (npm run start -- -p 3000 > "$RUNNER_TEMP/next.log" 2>&1 &)
-          for i in $(seq 1 60); do curl -sf http://localhost:3000/login >/dev/null && break; sleep 1; done
+          for i in $(seq 1 60); do curl -sf http://localhost:3000/stocks >/dev/null && break; sleep 1; done
       - name: Install Playwright, Chromium and sharp
         working-directory: ${{ runner.temp }}
         run: |

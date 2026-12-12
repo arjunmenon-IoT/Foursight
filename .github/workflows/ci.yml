@@ -79,7 +79,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
           (npm run start -- -p 3000 > "$RUNNER_TEMP/next.log" 2>&1 &)
-          for i in $(seq 1 60); do curl -sf http://localhost:3000/login >/dev/null && break; sleep 1; done
+          for i in $(seq 1 60); do curl -sf http://localhost:3000/stocks >/dev/null && break; sleep 1; done
       - name: Install Playwright and Chromium
         uses: ./.github/actions/playwright
         with:
@@ -123,7 +123,7 @@ jobs:
           (cd main && npm run start -- -p 3001 > "$RUNNER_TEMP/main.log" 2>&1 &)
           (cd branch && npm run start -- -p 3000 > "$RUNNER_TEMP/branch.log" 2>&1 &)
           for port in 3000 3001; do
-            for i in $(seq 1 60); do curl -sf "http://localhost:$port/login" >/dev/null && break; sleep 1; done
+            for i in $(seq 1 60); do curl -sf "http://localhost:$port/stocks" >/dev/null && break; sleep 1; done
           done
       - name: Install Playwright and Chromium
         uses: ./branch/.github/actions/playwright

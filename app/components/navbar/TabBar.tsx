@@ -4,18 +4,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NAV, isActive } from "./Navbar";
 import { TAB_ICONS } from "./TabIcons";
-import { SignedIn } from "@/app/components/auth/AuthState";
 import { haptic } from "@/app/lib/haptics";
 
-const HIDE_ON = ["/", "/login", "/signup", "/logout"];
 /** Below this scroll position the bar is always full size. */
 const TOP = 48;
 /** How far you scroll one way before the bar shrinks or grows back. */
 const TRAVEL = 24;
 
-/** Whether this page shows the phone tab bar when signed in: not on the landing or sign-in pages. */
+/** Whether this page shows the phone tab bar: everywhere but the landing page. */
 export function useTabBar() {
-  return !HIDE_ON.includes(usePathname());
+  return usePathname() !== "/";
 }
 
 /**
@@ -80,9 +78,8 @@ export default function TabBar() {
   if (!show) return null;
   const index = NAV.findIndex((n) => isActive(pathname, n.href));
 
-  // In the HTML from the start for signed-in visitors (see AuthState), so it never pops in.
   return (
-    <SignedIn>
+    <>
       {/* Holds space at the end of the page so the bar never covers the footer. Its size
           never changes, so the page doesn't move when the bar shrinks. */}
       <div aria-hidden className="tab-bar-space md:hidden" />
@@ -124,6 +121,6 @@ export default function TabBar() {
           })}
         </ul>
       </nav>
-    </SignedIn>
+    </>
   );
 }

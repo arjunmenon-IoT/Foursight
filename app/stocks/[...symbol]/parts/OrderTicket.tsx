@@ -7,7 +7,7 @@ import { Minus, Plus } from "lucide-react";
 import { Segmented } from "@/app/components/ds/Segmented";
 import { Button } from "@/app/components/ds/Button";
 import { haptic } from "@/app/lib/haptics";
-import { ACCOUNT_CHANGED, getAccount, ordersWaitForOpen, placeOrder, MAX_ORDER_QUANTITY, type Account } from "@/app/lib/api";
+import { ACCOUNT_CHANGED, getAccount, placeOrder, MAX_ORDER_QUANTITY, type Account } from "@/app/lib/api";
 import { rupees, price } from "@/app/lib/format";
 import { cn } from "@/app/lib/utils";
 import { deliveryCharges } from "@/app/lib/charges";
@@ -44,17 +44,11 @@ export function OrderTicket({
 
   const held = acct?.holdings.find((h) => h.symbol === symbol)?.quantity ?? 0;
   const total = qty * ltp;
-  // Until the account loads (or if it can't), don't block either side: the server checks
-  // cash and holdings on every order anyway.
+  // Until the account loads, don't block either side: placeOrder checks cash and holdings anyway.
   const tooMuch = acct == null ? false : side === "BUY" ? total > acct.cash : qty > held;
   const buy = side === "BUY";
   const market = useMarketStatus();
-  // Asked once the market's closed, so the note says what the server will really do.
-  const [waits, setWaits] = useState(false);
   const closed = market != null && !market.open;
-  useEffect(() => {
-    if (closed) ordersWaitForOpen().then(setWaits);
-  }, [closed]);
   const charges = deliveryCharges(side, total).total;
   // The most this order can be: what the cash covers when buying, what's held when selling.
   const max = buy
@@ -81,8 +75,6 @@ export function OrderTicket({
       refresh();
       window.dispatchEvent(new Event(ACCOUNT_CHANGED));
       onDone?.();
-    } else if (res === "signedOut") {
-      toast.error({ title: "Sign in again to place orders" });
     } else if (res === "insufficient") {
       toast.error({ title: buy ? "Not enough cash for this order" : acct ? `You hold ${shares(held)} of ${symbol}` : `You don't hold that many ${symbol}` });
       refresh();
@@ -175,9 +167,7 @@ export function OrderTicket({
       <div>
         <Reveal show={closed}>
           <p className="text-sm text-muted-foreground pb-3">
-            {waits
-              ? "The market's closed, so this order waits and fills at the open. You can cancel it until then."
-              : "The market's closed, so this fills now at the last price."}
+            The market&apos;s closed, so this order waits and fills at the open. You can cancel it until then.
           </p>
         </Reveal>
         <Button type="submit" size="lg" className="w-full" variant={buy ? "primary" : "danger"} disabled={busy || qty <= 0 || tooMuch}>

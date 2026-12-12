@@ -19,11 +19,11 @@ export function Section({ title, action, href, aside, children, className }: { t
   );
 }
 
-export function PageTitle({ children, sub }: { children: React.ReactNode; sub?: React.ReactNode }) {
+export function PageTitle({ children, sub, subClassName }: { children: React.ReactNode; sub?: React.ReactNode; subClassName?: string }) {
   return (
     <div className="mb-8">
       <h1 className="font-display text-3xl md:text-4xl font-semibold tracking-tight">{children}</h1>
-      {sub && <p className="mt-2 text-muted-foreground">{sub}</p>}
+      {sub && <p className={cn("mt-2 text-muted-foreground", subClassName)}>{sub}</p>}
     </div>
   );
 }

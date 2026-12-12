@@ -1,23 +1,20 @@
-// Load check: does every page load without moving, and without showing the wrong
-// signed-in state first?
+// Load check: does every page load without moving?
 //
 // Usage:
 //   node load-check.mjs serve                 # fake backend on :4010 (start it before `next build`)
 //   node load-check.mjs <siteUrl> <outDir>    # run the check against a built site
 //   node load-check.mjs motion <siteUrl> <outDir>  # the phone tab bar's motion, frame by frame
 //
-// The site must be built with NEXT_PUBLIC_API_URL=http://127.0.0.1:4010/api/v1, so the
-// Next.js proxy's server-side token check reaches the fake backend and accepts the test
-// token. In the browser every backend call is answered from the same fixtures, after a
+// The site must be built with NEXT_PUBLIC_API_URL=http://127.0.0.1:4010/api/v1, so
+// server-side reads reach the fake backend. In the browser every backend call is answered from the same fixtures, after a
 // delay, so skeletons are on screen long enough for any mismatch to show as a shift.
 // Fonts and company logos are delayed too, so a font swap or a logo that pops in shows up.
 //
-// For every page, signed out and signed in, at a phone, 1440 and 1920 width, in light and
+// For every page, on a first visit (nothing saved in the browser) and on a return visit with
+// holdings, orders and a watchlist, at a phone, 1440 and 1920 width, in light and
 // dark, it records:
 //   - CLS: the sum of layout shifts from first paint until the page has settled, with the
 //     elements that moved. Anything above LIMIT fails.
-//   - Wrong sign-in state: signed in, a "Sign in" / "Get started" link or the "Sign in to
-//     see this" prompt was visible at any point; signed out, the account button was.
 //   - Overlapping controls: once the page has settled, any two buttons, links or fields
 //     whose boxes overlap (a Save button sliding out of its field onto the next line, say).
 //     This one fails the run even with REPORT_ONLY=1, since it is always a broken layout.
@@ -76,7 +73,32 @@ const LOSERS = [
 // The server sends as many movers as asked for: Explore asks for 8, each cap size has 10.
 const take = (l, n, from = 0) => [...l.slice(from), ...l.slice(0, from)].slice(0, n);
 const index = (value, ch) => ({ value, ltp: value, dayChange: ch, dayChangePerc: Math.round((ch / (value - ch)) * 10000) / 100 });
-const iso = (minsAgo) => new Date(NOW.getTime() - minsAgo * 60000).toISOString();
+const ago = (mins) => NOW.getTime() - mins * 60000;
+
+// The practice account a return visit finds in localStorage (app/lib/local-account.ts).
+const ACCOUNT = {
+  name: "Test Trader",
+  cash: 215400,
+  holdings: [
+    { symbol: "RELIANCE", quantity: 4, avgPrice: 1400 },
+    { symbol: "INFY", quantity: 10, avgPrice: 1800 },
+    { symbol: "ITC", quantity: 25, avgPrice: 440 },
+  ],
+  orders: [
+    { id: 1, symbol: "RELIANCE", quantity: 4, price: 1400, side: "BUY", time: ago(3000) },
+    { id: 2, symbol: "INFY", quantity: 10, price: 1800, side: "BUY", time: ago(2000) },
+    { id: 3, symbol: "ITC", quantity: 25, price: 440, side: "BUY", time: ago(1000) },
+  ],
+  pending: [],
+  watch: ["TCS", "SBIN", "WIPRO"],
+  nextId: 4,
+};
+const seedAccount = (a) => {
+  try {
+    localStorage.setItem("fs-account:v1", JSON.stringify(a));
+  } catch {}
+};
+const liveQuote = (price, change) => ({ price, open: price - change / 2, prevClose: price - change, change, changePct: (change / (price - change)) * 100, asOf: NOW.toISOString() });
 
 const API = {
   "/getStockQuote": () => ({
@@ -136,53 +158,9 @@ const API = {
     },
   }),
   "/announcements": () => ({ articles: [] }),
-  // Signed in.
-  "/auth/verifyToken": () => ({ valid: true }),
-  "/auth/getAccountDetails": () => ({
-    scrips: [
-      { scrip: "RELIANCE", quantity: 4, buyPrice: 1400 },
-      { scrip: "INFY", quantity: 10, buyPrice: 1800 },
-      { scrip: "ITC", quantity: 25, buyPrice: 440 },
-    ],
-    orderBook: [
-      { scrip: "RELIANCE", quantity: 4, price: 1400, type: "BUY", time: iso(3000) },
-      { scrip: "INFY", quantity: 10, price: 1800, type: "BUY", time: iso(2000) },
-      { scrip: "ITC", quantity: 25, price: 440, type: "BUY", time: iso(1000) },
-    ],
-    spentCash: 34600,
-    remainingCash: 65400,
-  }),
-  "/transaction/getAccountProfit": () => ({
-    overallProfit: 1612.5,
-    profitArray: [
-      { scrip: "RELIANCE", ltp: 1450.5, profit: 202, profitPerShare: 50.5, dayChange: 10.5, dayChangePerc: 0.73 },
-      { scrip: "INFY", ltp: 1890.2, profit: 902, profitPerShare: 90.2, dayChange: 31.5, dayChangePerc: 1.69 },
-      { scrip: "ITC", ltp: 455.3, profit: 382.5, profitPerShare: 15.3, dayChange: 6.2, dayChangePerc: 1.38 },
-    ],
-  }),
-  "/getWatchList": () => ({
-    0: { symbol: "TCS", ltp: 3980.5, dayChange: -41, dayChangePerc: -1.02 },
-    1: { symbol: "SBIN", ltp: 812.9, dayChange: 9.8, dayChangePerc: 1.22 },
-    2: { symbol: "WIPRO", ltp: 301.7, dayChange: 2.9, dayChangePerc: 0.97 },
-  }),
-  "/me/orders": () => ({
-    orders: [
-      { id: 3, symbol: "ITC", quantity: 25, pricePaise: 44000, side: "BUY", executedAt: iso(1000) },
-      { id: 2, symbol: "INFY", quantity: 10, pricePaise: 180000, side: "BUY", executedAt: iso(2000) },
-      { id: 1, symbol: "RELIANCE", quantity: 4, pricePaise: 140000, side: "BUY", executedAt: iso(3000) },
-    ],
-    nextBefore: null,
-  }),
-  "/me/pending": () => ({ orders: [], queueing: true }),
-  "/me/profile": () => ({
-    displayName: "Test Trader",
-    handle: "tester",
-    email: "tester@example.com",
-    avatar: "initials",
-    photoUrl: null,
-    signIn: { password: false, google: true },
-    hideFromLeaderboards: false,
-    handleChangeableFrom: null,
+  "/market/quotes": () => ({
+    quotes: Object.fromEntries([["RELIANCE", liveQuote(1450.5, 10.5)], ...[...GAINERS, ...LOSERS].map((m) => [m.company.nseScriptCode, liveQuote(m.stats.ltp, m.stats.dayChange)])]),
+    missing: [],
   }),
   "/market/indices": () => ({
     indices: [
@@ -203,6 +181,26 @@ const indexCandles = (n, stepS, base) => ({
   candles: wave(n, stepS, base).map(([t, c]) => [t * 1000, c, c + 5, c - 5, c, 0]),
 });
 const RANGE_STEP = { "1D": [75, 300], "1W": [80, 3600], "1M": [90, 8 * 3600], "1Y": [120, 3 * 86400] };
+
+// The site's own sentiment routes, answered in the browser like the backend's.
+const HEADLINE = (tone, i) => ({ title: i % 2 ? "Shares rise" : "A longer headline about the company that takes two lines on a phone and one on a laptop", link: `https://example.com/${i}`, source: "A paper", time: ago(60 * i), tone });
+const OPTIONS = (symbol, name) => ({ symbol, name, expiry: "15-Dec-2026", spot: 24850, pcr: 1.1, maxPain: 24800, callWall: 25500, putWall: 24000 });
+const sentiment = (pathname) =>
+  pathname.endsWith("/market")
+    ? {
+        score: 62,
+        inputs: ["India VIX", "Momentum", "Price strength", "Breadth", "Foreign investors", "Put-call ratio"].map((name, i) => ({ id: String(i), name, value: "12.3", note: "What this reading is made of", score: 40 + i * 8 })),
+        flows: { date: "08-Dec-2026", fii: -1200, dii: 2300 },
+        options: [OPTIONS("NIFTY", "Nifty 50"), OPTIONS("BANKNIFTY", "Bank Nifty")],
+        deals: [{ symbol: "INFY", client: "A FUND", side: "BUY", quantity: 100000, price: 1890, date: "08-Dec-2026" }],
+        news: Array.from({ length: 8 }, (_, i) => HEADLINE((i % 3) - 1, i)),
+        asOf: NOW.getTime(),
+      }
+    : {
+        symbol: "RELIANCE", score: 58, up: 4, down: 2, options: OPTIONS("RELIANCE", "Reliance Industries"), deals: [], asOf: NOW.getTime(),
+        news: Array.from({ length: 5 }, (_, i) => HEADLINE((i % 3) - 1, i)),
+        filings: Array.from({ length: 3 }, (_, i) => HEADLINE(0, i + 10)),
+      };
 
 const lookup = (pathname, search = "") => {
   const path = pathname.replace(/^\/api\/v[12]/, "");
@@ -242,31 +240,29 @@ async function run() {
   const OUT = process.argv[3] || "load-check";
   fs.mkdirSync(OUT, { recursive: true });
 
-  const PUBLIC = [
+  const FIRST = [
     ["landing", "/"],
-    ["explore", "/stocks"],
-    ["topmovers", "/topmovers"],
-    ["stock", "/stocks/RELIANCE"],
-    ["index", "/indices/nifty-50"],
-    ["search", "/search"],
-    ["login", "/login"],
-    ["signup", "/signup"],
-    ["credits", "/credits"],
-    ["portfolio", "/portfolio"],
-    ["watchlist", "/watchlist"],
-    ["not-found", "/not-a-page"],
-  ];
-  const PRIVATE = [
     ["home", "/dashboard"],
     ["portfolio", "/portfolio"],
     ["orders", "/portfolio/orders"],
     ["watchlist", "/watchlist"],
     ["explore", "/stocks"],
     ["topmovers", "/topmovers"],
+    ["sentiment", "/sentiment"],
     ["stock", "/stocks/RELIANCE"],
     ["index", "/indices/nifty-50"],
     ["search", "/search"],
     ["credits", "/credits"],
+    ["settings", "/settings"],
+    ["not-found", "/not-a-page"],
+  ];
+  // Pages that show something of the visitor's own, beyond the menu.
+  const RETURN = [
+    ["home", "/dashboard"],
+    ["portfolio", "/portfolio"],
+    ["orders", "/portfolio/orders"],
+    ["watchlist", "/watchlist"],
+    ["stock", "/stocks/RELIANCE"],
     ["settings", "/settings"],
   ];
   const SIZES = (process.env.SIZES ?? "390x844,1440x900,1920x1080").split(",").map((s) => s.split("x").map(Number));
@@ -276,20 +272,9 @@ async function run() {
   // three pages at a time), the same load on the runner as three sizes one page at a time.
   const WORKERS = Math.max(1, Number(process.env.WORKERS ?? 1));
 
-  const b64url = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  const TOKEN = `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url({ username: "tester", clientID: "c-test", email: "tester@example.com", exp: 4102444800 })}.sig`;
-  const host = new URL(BASE).hostname;
-  const SESSION = ["token", "clientID", "username", "email"].map((name, i) => ({
-    name,
-    value: [TOKEN, "c-test", "tester", "tester@example.com"][i],
-    domain: host,
-    path: "/",
-    sameSite: "Lax",
-  }));
-
-  // Runs in the page before anything else: records layout shifts and the wrong sign-in state.
-  const WATCH = ({ signedIn }) => {
-    const w = (window.__load = { shifts: [], wrong: [] });
+  // Runs in the page before anything else: records layout shifts.
+  const WATCH = () => {
+    const w = (window.__load = { shifts: [] });
     const name = (n) => {
       if (!n || n.nodeType !== 1) return n?.nodeName ?? "?";
       const cls = String(n.className?.baseVal ?? n.className ?? "").split(/\s+/).filter(Boolean).slice(0, 4).join(".");
@@ -310,45 +295,6 @@ async function run() {
         });
       }
     }).observe({ type: "layout-shift", buffered: true });
-    const visible = (el) => {
-      const r = el.getBoundingClientRect();
-      if (!r.width || !r.height) return false;
-      for (let p = el; p; p = p.parentElement) {
-        const cs = getComputedStyle(p);
-        if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) return false;
-        if (p.getAttribute?.("aria-hidden") === "true" || p.hasAttribute?.("data-closed")) return false;
-      }
-      return true;
-    };
-    const seen = new Set();
-    let headChecked = false;
-    const look = () => {
-      if (!document.body) return;
-      // The inline <head> script must have set the sign-in state before the body is drawn.
-      if (!headChecked) {
-        headChecked = true;
-        const want = signedIn ? "in" : "out";
-        const got = document.documentElement.getAttribute("data-auth");
-        if (got !== want) w.wrong.push({ t: Math.round(performance.now()), el: `html data-auth="${got}" before first paint, wanted "${want}"` });
-      }
-      const els = signedIn
-        ? [...document.querySelectorAll('header a[href="/login"], header a[href="/signup"]'), ...[...document.querySelectorAll("h1,h2,h3,p")].filter((e) => /^Sign in to see this$/.test(e.textContent?.trim() ?? ""))]
-        : [...document.querySelectorAll('header [aria-label="Account"], nav.tab-bar')];
-      for (const el of els) {
-        const k = name(el);
-        if (!seen.has(k) && visible(el)) {
-          seen.add(k);
-          w.wrong.push({ t: Math.round(performance.now()), el: k });
-        }
-      }
-    };
-    const start = performance.now();
-    const tick = () => {
-      look();
-      if (performance.now() - start < 6000) requestAnimationFrame(tick);
-    };
-    new MutationObserver(look).observe(document, { childList: true, subtree: true });
-    requestAnimationFrame(tick);
   };
 
   // Runs in the settled page: pairs of visible controls whose boxes overlap, which a
@@ -515,17 +461,17 @@ async function run() {
   await Promise.all(SIZES.map(([w, h]) => runSize(w, h)));
   async function runSize(w, h) {
   const jobs = [];
-  for (const signedIn of [false, true])
-    for (const [key, path] of signedIn ? PRIVATE : PUBLIC)
-      if (!ONLY || ONLY.has(key)) for (const theme of THEMES) jobs.push({ signedIn, key, path, theme });
+  for (const back of [false, true])
+    for (const [key, path] of back ? RETURN : FIRST)
+      if (!ONLY || ONLY.has(key)) for (const theme of THEMES) jobs.push({ back, key, path, theme });
   // WORKERS pages load side by side at this size, each in its own browser context.
   await Promise.all(Array.from({ length: WORKERS }, () => worker()));
   async function worker() {
     for (let job; (job = jobs.shift()); ) {
-      const { signedIn, key, path, theme } = job;
+      const { back, key, path, theme } = job;
       {
         {
-          const tag = `${signedIn ? "in" : "out"}-${key}-${w}-${theme}`;
+          const tag = `${back ? "return" : "first"}-${key}-${w}-${theme}`;
           const ctx = await browser.newContext({
             viewport: { width: w, height: h },
             deviceScaleFactor: 1,
@@ -535,14 +481,14 @@ async function run() {
             timezoneId: "Asia/Kolkata",
             locale: "en-IN",
           });
-          if (signedIn) await ctx.addCookies(SESSION);
+          if (back) await ctx.addInitScript(seedAccount, ACCOUNT);
           // next-themes reads its choice from localStorage; set it so both themes are really tested.
           await ctx.addInitScript((t) => {
             try {
               localStorage.setItem("theme", t);
             } catch {}
           }, theme);
-          await ctx.addInitScript(WATCH, { signedIn });
+          await ctx.addInitScript(WATCH);
           const page = await ctx.newPage();
           await page.clock.setFixedTime(NOW);
           await page.route(/\/api\/v[12]\//, async (route) => {
@@ -551,6 +497,10 @@ async function run() {
             await sleep(API_DELAY);
             if (!make) return route.fulfill({ status: 404, contentType: "application/json", body: "{}" }).catch(() => {});
             await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(make()) }).catch(() => {});
+          });
+          await page.route(/\/api\/sentiment\//, async (route) => {
+            await sleep(API_DELAY);
+            await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(sentiment(new URL(route.request().url()).pathname)) }).catch(() => {});
           });
           await page.route(/\/logo\//, async (route) => {
             await sleep(LOGO_DELAY);
@@ -564,10 +514,9 @@ async function run() {
 
           let early = null;
           try {
-            // Signed in, measure a return visit, as people use the app: fonts are cached, and
-            // blocks whose size depends on the account (holdings, orders) know last visit's size
-            // (see app/components/ds/Hold.tsx). Signed out, measure a first visit.
-            if (signedIn) {
+            // On a return visit fonts are cached, and blocks whose size depends on the account
+            // (holdings, orders) know last visit's size (see app/components/ds/Hold.tsx).
+            if (back) {
               await page.goto(BASE + path, { waitUntil: "networkidle", timeout: 45000 }).catch(() => {});
               await page.waitForTimeout(1500);
             }
@@ -579,11 +528,11 @@ async function run() {
             console.log(`${tag}: couldn't load (${e.message.split("\n")[0]})`);
           }
           await page.waitForTimeout(2500);
-          const result = await page.evaluate(() => window.__load).catch(() => ({ shifts: [], wrong: [] }));
+          const result = await page.evaluate(() => window.__load).catch(() => ({ shifts: [] }));
           result.overlaps = await page.evaluate(OVERLAPS).catch(() => []);
           result.highlights = await page.evaluate(HIGHLIGHTS).catch(() => []);
           const cls = result.shifts.reduce((s, e) => s + e.value, 0);
-          const failed = cls > LIMIT || result.wrong.length > 0 || result.overlaps.length > 0 || result.highlights.length > 0;
+          const failed = cls > LIMIT || result.overlaps.length > 0 || result.highlights.length > 0;
           if (failed || process.env.SHOTS === "1") {
             if (early) fs.writeFileSync(`${OUT}/${tag}-1-first.png`, early);
             await page.screenshot({ path: `${OUT}/${tag}-2-settled.png` }).catch(() => {});
@@ -603,7 +552,6 @@ async function run() {
   const lines = [`${rows.length} page loads, ${bad.length} failed (CLS limit ${LIMIT})`, ""];
   for (const r of bad) {
     lines.push(`FAIL ${r.tag}  CLS ${r.cls.toFixed(4)}`);
-    for (const x of r.wrong) lines.push(`  wrong sign-in state at ${x.t}ms: ${x.el}`);
     for (const x of r.overlaps) lines.push(`  broken layout: ${x}`);
     for (const x of r.highlights) lines.push(`  square highlight: ${x}`);
     for (const s of [...r.shifts].sort((a, b) => b.value - a.value).slice(0, 4)) {
@@ -612,7 +560,7 @@ async function run() {
     }
   }
   lines.push("", "All loads:");
-  for (const r of rows) lines.push(`${r.failed ? "FAIL" : "ok  "} ${r.tag.padEnd(34)} CLS ${r.cls.toFixed(4)}${r.wrong.length ? `  wrong state: ${r.wrong.map((x) => x.el).join("; ")}` : ""}${r.overlaps.length ? `  layout problems: ${r.overlaps.length}` : ""}${r.highlights.length ? `  square highlights: ${r.highlights.length}` : ""}`);
+  for (const r of rows) lines.push(`${r.failed ? "FAIL" : "ok  "} ${r.tag.padEnd(34)} CLS ${r.cls.toFixed(4)}${r.overlaps.length ? `  layout problems: ${r.overlaps.length}` : ""}${r.highlights.length ? `  square highlights: ${r.highlights.length}` : ""}`);
   console.log(lines.join("\n"));
   if (bad.length && process.env.REPORT_ONLY !== "1") process.exit(1);
   if (rows.some((r) => r.overlaps.length || r.highlights.length)) {
@@ -642,16 +590,6 @@ async function motion() {
   const BASE = process.argv[3] || "http://localhost:3000";
   const OUT = process.argv[4] || "tab-bar-motion";
   fs.mkdirSync(OUT, { recursive: true });
-  const b64url = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  const TOKEN = `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url({ username: "tester", clientID: "c-test", email: "tester@example.com", exp: 4102444800 })}.sig`;
-  const host = new URL(BASE).hostname;
-  const SESSION = ["token", "clientID", "username", "email"].map((name, i) => ({
-    name,
-    value: [TOKEN, "c-test", "tester", "tester@example.com"][i],
-    domain: host,
-    path: "/",
-    sameSite: "Lax",
-  }));
   const FRAME = 1000 / 60;
   const ALLOWED = new Set(["transform", "opacity", "color"]);
   const fails = [];
@@ -662,7 +600,7 @@ async function motion() {
   const browser = await chromium.launch();
   const open = async (w, h, theme) => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "en-IN" });
-    await ctx.addCookies(SESSION);
+    await ctx.addInitScript(seedAccount, ACCOUNT);
     await ctx.addInitScript((t) => {
       try {
         localStorage.setItem("theme", t);

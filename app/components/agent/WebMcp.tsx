@@ -18,8 +18,10 @@ const PAGES: Record<string, string> = {
   home: "/",
   stocks: "/stocks",
   top_movers: "/topmovers",
-  sign_up: "/signup",
-  log_in: "/login",
+  market_mood: "/sentiment",
+  dashboard: "/dashboard",
+  portfolio: "/portfolio",
+  watchlist: "/watchlist",
   credits: "/credits",
 };
 

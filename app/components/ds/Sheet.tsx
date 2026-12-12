@@ -38,6 +38,9 @@ function Panel({ open, onClose, onHidden, title, children, className }: { open: 
     panel.current?.focus({ preventScroll: true });
   }, []);
 
+  // Set while a close is about to take its history entry back out.
+  const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // While open: Escape, the back gesture, and no page scroll behind.
   useEffect(() => {
     if (!open) return;
@@ -47,7 +50,10 @@ function Panel({ open, onClose, onHidden, title, children, className }: { open: 
     const html = document.documentElement;
     const prev = [document.body.style.overflow, html.style.overflow];
     document.body.style.overflow = html.style.overflow = "hidden";
-    history.pushState({ ...history.state, sheet: true }, "");
+    // Opened again before that ran (React does this on purpose in development): keep the entry.
+    if (leaving.current) clearTimeout(leaving.current);
+    else history.pushState({ ...history.state, sheet: true }, "");
+    leaving.current = null;
     let popped = false;
     const pop = (e: PopStateEvent) => {
       if (e.state?.sheet) return;
@@ -59,7 +65,12 @@ function Panel({ open, onClose, onHidden, title, children, className }: { open: 
       document.removeEventListener("keydown", esc);
       window.removeEventListener("popstate", pop);
       [document.body.style.overflow, html.style.overflow] = prev;
-      if (!popped && history.state?.sheet) history.back();
+      if (!popped) {
+        leaving.current = setTimeout(() => {
+          leaving.current = null;
+          if (history.state?.sheet) history.back();
+        });
+      }
       last?.focus?.({ preventScroll: true });
     };
   }, [open]);

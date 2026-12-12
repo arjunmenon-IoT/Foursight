@@ -1,6 +1,4 @@
 "use client";
-import Link from "next/link";
-import { SignedOut } from "@/app/components/auth/AuthState";
 import { Section } from "@/app/components/ds/Section";
 import { SkeletonText } from "@/app/components/ds/Skeleton";
 import type { Point, Quote } from "@/app/lib/api";
@@ -9,8 +7,7 @@ import { cn } from "@/app/lib/utils";
 
 /**
  * The past year at a glance, for everyone: where today's price sits between the year's low
- * and high, and what ₹10,000 put in a year ago would be worth now. Logged out, it ends
- * with a way to try it with practice money (laptops have that beside the chart already).
+ * and high, and what ₹10,000 put in a year ago would be worth now.
  */
 export function PastYear({ year, quote }: { year: Point[] | undefined; quote: Quote | null }) {
   if (!quote || !year || year.length < 20) return null;
@@ -43,11 +40,6 @@ export function PastYear({ year, quote }: { year: Point[] | undefined; quote: Qu
         <span className="num font-semibold text-foreground">{rupees(worth)}</span> today,{" "}
         <span className={cn("num", growth >= 0 ? "text-positive" : "text-negative")}>{pct(growth)}</span>.
       </p>
-      <SignedOut>
-        <Link href="/signup" className="lg:hidden mt-2 inline-block font-semibold text-brand">
-          Try it with ₹2.5 lakh of practice money
-        </Link>
-      </SignedOut>
     </Section>
   );
 }

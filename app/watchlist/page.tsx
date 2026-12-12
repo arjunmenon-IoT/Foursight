@@ -1,7 +1,6 @@
 "use client";
 import { cn } from "@/app/lib/utils";
 import { Reveal } from "@/app/components/ds/AutoHeight";
-import { RequireLogin } from "@/app/components/ds/RequireLogin";
 import { useEffect, useState } from "react";
 import { toast } from "@/app/components/ds/Toast";
 import { X } from "lucide-react";
@@ -12,13 +11,14 @@ import { Hold } from "@/app/components/ds/Hold";
 import { Empty } from "@/app/components/ds/Empty";
 import { Change } from "@/app/components/ds/Change";
 import { haptic } from "@/app/lib/haptics";
-import { getMovers, getWatchlist, removeFromWatchlist, type Mover, type WatchItem } from "@/app/lib/api";
+import { getMovers, getWatchlist, setWatched, type Mover, type WatchItem } from "@/app/lib/api";
 import { pct, price } from "@/app/lib/format";
 import { Section } from "@/app/components/ds/Section";
 import { companyName } from "@/app/lib/names";
-import { rememberFollow, saveWatchlist } from "@/app/lib/watch-cache";
 
-function WatchlistPageInner() {
+const NOTHING = <Empty title="Nothing here yet" body="Tap the star on any stock, or press W on its page, to follow it here." action="Explore stocks" href="/stocks" />;
+
+export default function WatchlistPage() {
   const [items, setItems] = useState<WatchItem[] | null>(null);
   const [leaving, setLeaving] = useState<Set<string>>(() => new Set());
   const [movers, setMovers] = useState<Mover[] | null>(null);
@@ -29,42 +29,30 @@ function WatchlistPageInner() {
   }, []);
   useEffect(() => {
     getWatchlist()
-      .then((xs) => {
-        setItems(xs);
-        saveWatchlist(xs.map((x) => x.symbol));
-      })
+      .then(setItems)
       .catch(() => setItems([]));
   }, []);
 
-  async function remove(symbol: string) {
-    const before = items;
+  function remove(symbol: string) {
     haptic("select");
+    try {
+      setWatched(symbol, false);
+    } catch {
+      haptic("error");
+      toast.error({ title: `Couldn't remove ${symbol}. Try again.` });
+      return;
+    }
+    toast.success({ title: `Removed ${symbol}` });
     // The row folds away first, then leaves the list.
-    let failed = false;
     setLeaving((s) => new Set(s).add(symbol));
     setTimeout(() => {
-      if (!failed) setItems((xs) => xs?.filter((x) => x.symbol !== symbol) ?? null);
+      setItems((xs) => xs?.filter((x) => x.symbol !== symbol) ?? null);
       setLeaving((s) => {
         const n = new Set(s);
         n.delete(symbol);
         return n;
       });
     }, 260);
-    try {
-      await removeFromWatchlist(symbol);
-      rememberFollow(symbol, false);
-      toast.success({ title: `Removed ${symbol}` });
-    } catch {
-      haptic("error");
-      failed = true;
-      setLeaving((s) => {
-        const n = new Set(s);
-        n.delete(symbol);
-        return n;
-      });
-      setItems(before);
-      toast.error({ title: `Couldn't remove ${symbol}. Try again.` });
-    }
   }
 
   const up = items?.filter((w) => w.changePct > 0).length ?? 0;
@@ -81,8 +69,8 @@ function WatchlistPageInner() {
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-x-16 gap-y-14">
         <div className="min-w-0">
           {/* While loading, the line under the title is held with a space so the list doesn't move. */}
-          <PageTitle sub={items === null ? "\u00a0" : count && (today ? `${count} · ${today} today` : count)}>Watchlist</PageTitle>
-          <Hold id="watch-list" ready={!!items} fallback={<RowSkeleton rows={6} hold="watch-list" />}>
+          <PageTitle subClassName={items === null ? "has-account" : undefined} sub={items === null ? "\u00a0" : count && (today ? `${count} · ${today} today` : count)}>Watchlist</PageTitle>
+          <Hold id="watch-list" ready={!!items} fallback={<RowSkeleton rows={6} hold="watch-list" />} empty={NOTHING}>
           {items?.length ? (
             <div>
               {items.map((w, i) => (
@@ -113,7 +101,7 @@ function WatchlistPageInner() {
               ))}
             </div>
           ) : (
-            <Empty title="Nothing here yet" body="Tap the star on any stock, or press W on its page, to follow it here." action="Explore stocks" href="/stocks" />
+            NOTHING
           )}
           </Hold>
         </div>
@@ -151,13 +139,5 @@ function WatchlistPageInner() {
         </aside>
       </div>
     </Page>
-  );
-}
-
-export default function WatchlistPage() {
-  return (
-    <RequireLogin>
-      <WatchlistPageInner />
-    </RequireLogin>
   );
 }

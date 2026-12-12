@@ -152,8 +152,8 @@ function Hero({ live }: { live: Live }) {
             Buy and sell NSE stocks with ₹2.5 lakh of pretend money.
           </p>
           <div className="mt-9 flex flex-col sm:flex-row gap-3">
-            <LinkButton href="/signup" size="lg" className="px-7">
-              Sign up
+            <LinkButton href="/dashboard" size="lg" className="px-7">
+              Start trading
             </LinkButton>
             <LinkButton href="#market" size="lg" variant="secondary" className="px-7">
               See today&apos;s market
@@ -291,9 +291,9 @@ function Closing({ live }: { live: Live }) {
   return (
     <section>
       <Wrap className="pt-24 md:pt-32 text-center">
-        <H2 className="md:text-6xl max-w-3xl mx-auto">Sign up when you&apos;re ready</H2>
-        <LinkButton href="/signup" size="lg" className="mt-10 px-8">
-          Sign up <ArrowRight className="h-4 w-4" />
+        <H2 className="md:text-6xl max-w-3xl mx-auto">Start when you&apos;re ready</H2>
+        <LinkButton href="/dashboard" size="lg" className="mt-10 px-8">
+          Start trading <ArrowRight className="h-4 w-4" />
         </LinkButton>
       </Wrap>
       <SceneFrame className="mt-16">
@@ -403,7 +403,7 @@ function Market({ live }: { live: Live }) {
               <Link
                 key={m.symbol}
                 href={`/stocks/${encodeURIComponent(m.symbol)}`}
-                className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_120px_140px_110px] gap-6 items-center py-4 hover:bg-muted/50 -mx-4 px-4 transition-colors"
+                className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_120px_140px_110px] gap-6 items-center py-4 row-bleed row-hover"
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <Avatar symbol={m.symbol} name={m.name} />
@@ -423,7 +423,7 @@ function Market({ live }: { live: Live }) {
               </Link>
             ) : (
               // Same boxes and line heights as a loaded row.
-              <div key={i} aria-hidden className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_120px_140px_110px] gap-6 items-center py-4 -mx-4 px-4">
+              <div key={i} aria-hidden className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_120px_140px_110px] gap-6 items-center py-4 row-bleed">
                 <span className="flex items-center gap-3 min-w-0">
                   <span className="h-10 w-10 shrink-0 rounded-full bg-muted animate-pulse" />
                   <span className="min-w-0 flex-1">
@@ -519,13 +519,10 @@ function Faq() {
 
 /* ─── Proof, the tour and the smaller features ───────────────────────── */
 
-/** Accounts on Foursight, rounded down. */
-const PEOPLE = "2,100";
-
 function Proof({ className }: { className?: string }) {
   return (
     <p className={cn("text-sm text-muted-foreground", className)}>
-      Free and open source. About {PEOPLE} people have signed up so far.
+      Free and open source. No sign-up needed.
     </p>
   );
 }
@@ -576,7 +573,7 @@ function Tour({ live }: { live: Live }) {
 }
 
 const ALSO: [string, React.ReactNode][] = [
-  ["Orders after hours", "Place one when the market's closed and it fills at 9:16 AM the next trading day."],
+  ["Orders after hours", "Place one when the market's closed and it fills at the next open."],
   ["Booked and open profit", "Closed trades and open ones are counted separately."],
   ["CSV export", "Download your order history."],
   ["MCP server", "An AI assistant can look up NSE prices through it."],

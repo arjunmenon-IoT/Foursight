@@ -2,11 +2,10 @@
 
 ## Loading without layout shift
 
-Nothing on a page may move while it loads, and a signed-in visitor must never see the
-signed-out page, even for one frame. The **Load check** workflow
-(`scripts/load-check.mjs`) loads every page signed out and signed in, on a phone, a laptop and
+Nothing on a page may move while it loads. The **Load check** workflow
+(`scripts/load-check.mjs`) loads every page on a first visit and on a return visit with holdings, on a phone, a laptop and
 a big screen, in light and dark, with slow prices, fonts and logos. It fails a pull request on
-any layout shift or wrong sign-in state. Keep it green when you add, change or remove things.
+any layout shift. Keep it green when you add, change or remove things.
 
 On a pull request it loads only the pages your change can reach (`scripts/load-check-pages.mjs`
 follows imports from each page). A change to anything every page loads, such as the root
@@ -15,19 +14,14 @@ does every push to main. A change no page loads (docs, other workflows and scrip
 Every page runs as six jobs side by side, one per screen size and theme. A new page must be added to `scripts/load-check.mjs`; until it is, a
 change to it loads every page.
 
-### Sign-in state
+### The practice account
 
-- An inline script in `<head>` (`app/lib/auth-script.ts`) sets `<html data-auth="in|out">`
-  from the sign-in cookie before the first paint. Pages are static HTML, so React can't know
-  until it starts.
-- Anything that differs by sign-in state goes through `AuthSwitch`, `SignedIn` or `SignedOut`
-  (`app/components/auth/AuthState.tsx`). Never `loggedIn && …` or `loggedIn ? a : b` in what's
-  drawn: that renders the signed-out version first. `useLoggedIn()` is fine for effects and
-  handlers.
-- The wrappers use `display: contents`, which takes no margin. Space their parent with
-  `flex flex-col gap-*`, not `space-y-*`.
-- Values a server component needs (like that script) live in plain modules, not in a
-  `"use client"` file, or they arrive as client references instead of their value.
+- There is no sign-in. Cash, holdings, orders, the watchlist and the name are in the browser's
+  localStorage (`app/lib/local-account.ts`). The backend only answers with market data.
+- Pages go through `app/lib/api.ts`, never localStorage directly. The server can't know the
+  account, so read it in an effect and show a skeleton (or `<Hold>`) until then.
+- After-hours orders fill the next time the account is read after the open, since nothing runs
+  while the site is closed.
 
 ### Skeletons
 
@@ -48,5 +42,5 @@ change to it loads every page.
 
 ### Adding a page
 
-Add it to `PUBLIC` and/or `PRIVATE` in `scripts/load-check.mjs`, with fake data for any new
+Add it to `FIRST` and/or `RETURN` in `scripts/load-check.mjs`, with fake data for any new
 API call in its `API` table, so the check covers it.

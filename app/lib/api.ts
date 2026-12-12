@@ -1,15 +1,18 @@
 /**
- * The one place the frontend talks to the Foursight backend.
+ * The one place pages get their data: prices from the Foursight backend, and the practice
+ * account (cash, holdings, orders, watchlist) from this browser (local-account.ts).
  *
  * Every page and component calls these functions instead of using axios
  * directly. Each function returns plain, typed data, so when the backend
  * changes its data source or response shapes, only the adapters in this
  * file need to change.
  */
-import axios, { AxiosError } from "axios";
-import { getCookie } from "cookies-next";
+import axios from "axios";
 
 import { API_URL } from "./config";
+import type { MarketMood, StockMood } from "./sentiment/score";
+import { fill, readAccount, updateAccount } from "./local-account";
+import { marketOpen, nextOpen } from "./market-hours";
 export { API_URL };
 
 /* ─── Types the UI works with ─────────────────────────────────────────── */
@@ -74,28 +77,9 @@ export type Depth = { buy: DepthLevel[]; sell: DepthLevel[]; time: number | null
 
 /* ─── Plumbing ────────────────────────────────────────────────────────── */
 
-export function getToken(): string | undefined {
-  return (getCookie("token") as string | undefined) || undefined;
-}
-
-/**
- * Headers for a signed-in call. With no token it fails straight away, the way the server
- * would (a 401), without a request: signed-in parts of a page are in its first HTML for both
- * sign-in states (see AuthState), so they can start loading for a signed-out visitor.
- */
-function authHeaders(): Record<string, string> {
-  const t = getToken();
-  if (!t) throw Object.assign(new Error("Not signed in"), { isAxiosError: true, response: { status: 401, data: { message: "Not signed in" } } });
-  return { Authorization: "Bearer " + t };
-}
-
-async function post<T = any>(path: string, data?: unknown, auth = false): Promise<T> {
-  const res = await axios.post(API_URL + path, data, { headers: auth ? authHeaders() : {} });
+async function post<T = any>(path: string, data?: unknown): Promise<T> {
+  const res = await axios.post(API_URL + path, data);
   return res.data as T;
-}
-
-export function statusOf(err: unknown): number | undefined {
-  return (err as AxiosError)?.response?.status;
 }
 
 const num = (v: unknown, d = 0): number => {
@@ -225,44 +209,110 @@ export async function getDepth(symbol: string): Promise<Depth> {
   return { buy: lv(book.buyBook), sell: lv(book.sellBook), time: numOrNull(book.tsInMillis) };
 }
 
-/* ─── Account ─────────────────────────────────────────────────────────── */
+/* ─── Sentiment (this site's own routes, app/api/sentiment) ───────────── */
 
-/**
- * Cash, holdings and the newest `orderLimit` orders. Pass only as many orders
- * as the page shows (0 for none): each one is a database read.
- */
-export function getAccount(orderLimit: number): Promise<Account> {
-  // Two parts of one page asking at once (the stock page's position and its order ticket)
-  // share one request, since each is a database read.
-  const live = accountInFlight.get(orderLimit);
-  if (live) return live;
-  const req = fetchAccount(orderLimit).finally(() => accountInFlight.delete(orderLimit));
-  accountInFlight.set(orderLimit, req);
-  return req;
+export async function getMarketMood(): Promise<MarketMood> {
+  return (await axios.get("/api/sentiment/market")).data;
 }
-const accountInFlight = new Map<number, Promise<Account>>();
+
+export async function getStockMood(symbol: string): Promise<StockMood> {
+  return (await axios.get(`/api/sentiment/stock/${encodeURIComponent(symbol)}`)).data;
+}
+
+/* ─── Prices for the account ──────────────────────────────────────────── */
+
+type LivePrice = { ltp: number; open: number; change: number; changePct: number; tradedAt: number };
+
+const QUOTES_PER_REQUEST = 25;
+
+/** Latest prices for several stocks at once. Symbols the server has no price for are left out. */
+async function livePrices(symbols: string[]): Promise<Record<string, LivePrice>> {
+  const out: Record<string, LivePrice> = {};
+  const v2 = API_URL.replace(/\/api\/v1\/?$/, "/api/v2");
+  const chunks: string[][] = [];
+  for (let i = 0; i < symbols.length; i += QUOTES_PER_REQUEST) chunks.push(symbols.slice(i, i + QUOTES_PER_REQUEST));
+  await Promise.all(
+    chunks.map(async (c) => {
+      const { data } = await axios.get(`${v2}/market/quotes?symbols=${c.map(encodeURIComponent).join(",")}`);
+      for (const s of c) {
+        const q = data?.quotes?.[s];
+        if (!q || !(num(q.price) > 0)) continue;
+        const traded = num(q.extra?.lastTradeTime) * 1000;
+        out[s] = {
+          ltp: num(q.price),
+          open: num(q.open),
+          change: num(q.change),
+          changePct: num(q.changePct),
+          tradedAt: traded || Date.parse(q.asOf) || Date.now(),
+        };
+      }
+    }),
+  );
+  return out;
+}
+
+/* ─── Account (kept in this browser, see local-account.ts) ────────────── */
 
 /** Fired after an order fills, so anything showing holdings can read them again. */
 export const ACCOUNT_CHANGED = "fs:account-changed";
 
-async function fetchAccount(orderLimit: number): Promise<Account> {
-  const d = await post("/auth/getAccountDetails", { orderLimit }, true);
+const istDay = (t: number) => new Date(t).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+let settling: Promise<void> | null = null;
+
+/**
+ * Fills after-hours orders whose open has come. Nothing runs while Foursight is closed, so
+ * this happens the next time the account is read: at that day's opening price on the same
+ * day, or at the latest price when it's a later day. An order whose price can't be read now
+ * keeps waiting.
+ */
+function settle(): Promise<void> {
+  settling ??= settleDue()
+    .catch(() => {})
+    .finally(() => {
+      settling = null;
+    });
+  return settling;
+}
+
+async function settleDue() {
+  const opensAt = (o: PendingOrder) => nextOpen(new Date(o.createdAt)).getTime();
+  const due = (o: PendingOrder) => o.status === "queued" && opensAt(o) <= Date.now();
+  const symbols = [...new Set(readAccount().pending.filter(due).map((o) => o.symbol))];
+  if (!symbols.length) return;
+  const prices = await livePrices(symbols);
+  const done = updateAccount((a) => {
+    let n = 0;
+    // Read again after the wait for prices: an order may have been cancelled or filled in another tab.
+    for (const o of a.pending.filter(due)) {
+      const q = prices[o.symbol];
+      const opened = opensAt(o);
+      // No trade since the open yet.
+      if (!q || q.tradedAt < opened) continue;
+      const sameDay = istDay(q.tradedAt) === istDay(opened) && q.open > 0;
+      const price = sameDay ? q.open : q.ltp;
+      const time = sameDay ? opened : Date.now();
+      const ok = fill(a, { side: o.side, symbol: o.symbol, quantity: o.quantity, price, time }) === "ok";
+      o.status = ok ? "filled" : "rejected";
+      o.reason = ok ? null : o.side === "BUY" ? "insufficient_funds" : "insufficient_shares";
+      o.price = ok ? price : null;
+      o.doneAt = time;
+      n++;
+    }
+    return n;
+  });
+  if (done) window.dispatchEvent(new Event(ACCOUNT_CHANGED));
+}
+
+/** Cash, holdings and the newest `orderLimit` orders, newest first (0 for none). */
+export async function getAccount(orderLimit: number): Promise<Account> {
+  await settle();
+  const a = readAccount();
   return {
-    holdings: (d?.scrips ?? [])
-      .filter((s: any) => s?.scrip)
-      .map((s: any) => ({ symbol: s.scrip, quantity: num(s.quantity), avgPrice: num(s.buyPrice) })),
-    orders: (d?.orderBook ?? [])
-      .filter((o: any) => o?.scrip)
-      .map((o: any) => ({
-        symbol: o.scrip,
-        quantity: num(o.quantity),
-        price: num(o.price),
-        side: o.type === "SELL" ? "SELL" : "BUY",
-        time: o.time ? new Date(o.time).getTime() : null,
-      }))
-      .reverse(),
-    invested: num(d?.spentCash),
-    cash: num(d?.remainingCash),
+    holdings: a.holdings,
+    orders: orderLimit ? a.orders.slice(-orderLimit).reverse() : [],
+    invested: a.holdings.reduce((s, h) => s + h.quantity * h.avgPrice, 0),
+    cash: a.cash,
   };
 }
 
@@ -270,83 +320,71 @@ export type OrderPage = { orders: Order[]; nextBefore: number | null };
 
 /** One page of order history, newest first. Pass the last page's nextBefore for older orders. */
 export async function getOrders(before?: number, limit = 50): Promise<OrderPage> {
-  const base = API_URL.replace(/\/api\/v1\/?$/, "/api/v2");
-  const res = await axios.get(base + "/me/orders", {
-    params: { limit, ...(before ? { before } : {}) },
-    headers: authHeaders(),
-  });
-  const d = res.data ?? {};
-  return {
-    orders: (d.orders ?? [])
-      .filter((o: any) => o?.symbol)
-      .map((o: any) => ({
-        id: numOrNull(o.id) ?? undefined,
-        symbol: o.symbol,
-        quantity: num(o.quantity),
-        price: num(o.pricePaise) / 100,
-        side: o.side === "SELL" ? "SELL" : "BUY",
-        time: o.executedAt ? new Date(o.executedAt).getTime() : null,
-      })),
-    nextBefore: numOrNull(d.nextBefore),
-  };
+  await settle();
+  const all = readAccount().orders.filter((o) => !before || o.id < before);
+  const orders = all.slice(-limit).reverse();
+  return { orders, nextBefore: all.length > limit ? orders[orders.length - 1].id : null };
 }
 
 export async function getProfit(): Promise<Profit> {
-  const d = await post("/transaction/getAccountProfit", undefined, true);
+  await settle();
+  const { holdings } = readAccount();
+  const prices = await livePrices(holdings.map((h) => h.symbol));
   const bySymbol: Record<string, HoldingProfit> = {};
-  for (const p of d?.profitArray ?? []) {
-    if (!p?.scrip) continue;
-    bySymbol[p.scrip] = {
-      symbol: p.scrip,
-      ltp: num(p.ltp),
-      profit: num(p.profit),
-      profitPerShare: num(p.profitPerShare),
-      dayChange: num(p.dayChange),
-      dayChangePct: num(p.dayChangePerc),
-    };
+  let overall = 0;
+  for (const h of holdings) {
+    const q = prices[h.symbol];
+    if (!q) continue;
+    const profitPerShare = q.ltp - h.avgPrice;
+    const profit = profitPerShare * h.quantity;
+    overall += profit;
+    bySymbol[h.symbol] = { symbol: h.symbol, ltp: q.ltp, profit, profitPerShare, dayChange: q.change, dayChangePct: q.changePct };
   }
-  return { overall: num(d?.overallProfit), bySymbol };
+  return { overall, bySymbol };
 }
 
+/** The watchlist with latest prices. A stock whose price can't be read stays on it, without one. */
 export async function getWatchlist(): Promise<WatchItem[]> {
-  const d = await post("/getWatchList", undefined, true);
-  return Object.values(d ?? {})
-    .filter((w: any) => w?.symbol)
-    .map((w: any) => ({ symbol: w.symbol, ltp: num(w.ltp), change: num(w.dayChange), changePct: num(w.dayChangePerc) }));
+  const { watch } = readAccount();
+  const prices = await livePrices(watch).catch((): Record<string, LivePrice> => ({}));
+  return watch.map((symbol) => {
+    const q = prices[symbol];
+    return { symbol, ltp: q?.ltp ?? NaN, change: q?.change ?? 0, changePct: q?.changePct ?? 0 };
+  });
 }
 
-export async function addToWatchlist(symbol: string): Promise<void> {
-  await post("/transaction/addWatchlist", { scrip: symbol }, true);
+export const isWatched = (symbol: string) => readAccount().watch.includes(symbol);
+
+/** Adds a stock to the watchlist or takes it off. Throws when the browser can't save it. */
+export function setWatched(symbol: string, on: boolean) {
+  updateAccount((a) => {
+    a.watch = a.watch.filter((s) => s !== symbol);
+    if (on) a.watch.push(symbol);
+  });
 }
 
-export async function removeFromWatchlist(symbol: string): Promise<void> {
-  await post("/transaction/removeWatchList", { scrip: symbol }, true);
-}
+export type OrderResult = "ok" | "queued" | "insufficient" | "error";
 
-export type OrderResult = "ok" | "queued" | "insufficient" | "signedOut" | "error";
-
-/** Largest order the backend accepts, in whole shares. */
+/** Largest order, in whole shares. */
 export const MAX_ORDER_QUANTITY = 100_000;
 
-/**
- * The backend answers 401 both when the account can't cover the order
- * ("Insufficient Funds" / "Insufficient stocks!") and when the sign-in has
- * expired, so the message tells the two apart.
- */
+/** Fills at the live price while the market's open; otherwise the order waits for the next open. */
 export async function placeOrder(side: "BUY" | "SELL", symbol: string, quantity: number): Promise<OrderResult> {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_ORDER_QUANTITY) return "error";
   try {
-    const res = await axios.post(
-      API_URL + (side === "BUY" ? "/transaction/buyScrip" : "/transaction/sellScrip"),
-      { scrip: symbol, quantity },
-      { headers: authHeaders() }
-    );
-    // 202: the market's closed and the server keeps the order for the next open.
-    return res.status === 202 ? "queued" : "ok";
-  } catch (err) {
-    if (statusOf(err) !== 401) return "error";
-    const msg = String((err as AxiosError<{ message?: string }>)?.response?.data?.message ?? "");
-    return /insufficient/i.test(msg) ? "insufficient" : "signedOut";
+    await settle();
+    const q = (await livePrices([symbol]))[symbol];
+    if (!q) return "error";
+    return updateAccount((a) => {
+      const order = { side, symbol, quantity, price: q.ltp, time: Date.now() };
+      if (marketOpen()) return fill(a, order);
+      // Tried on a copy, so an order that couldn't fill even now is turned down straight away.
+      if (fill(structuredClone(a), order) !== "ok") return "insufficient";
+      a.pending.push({ id: a.nextId++, symbol, side, quantity, status: "queued", reason: null, price: null, createdAt: order.time, doneAt: null });
+      return "queued";
+    });
+  } catch {
+    return "error";
   }
 }
 
@@ -363,126 +401,19 @@ export type PendingOrder = {
   doneAt: number | null;
 };
 
-const v2 = () => API_URL.replace(/\/api\/v1\/?$/, "/api/v2");
-
-/** Waiting orders and the latest finished ones, newest first. Empty where the server has none. */
+/** After-hours orders, waiting and finished, newest first. */
 export async function getPending(): Promise<PendingOrder[]> {
-  try {
-    const res = await axios.get(v2() + "/me/pending", { headers: authHeaders() });
-    return (res.data?.orders ?? []).map((o: any) => ({
-      id: o.id,
-      symbol: o.symbol,
-      side: o.side,
-      quantity: o.quantity,
-      status: o.status,
-      reason: o.reason ?? null,
-      price: o.pricePaise != null ? o.pricePaise / 100 : null,
-      createdAt: Date.parse(o.createdAt),
-      doneAt: o.doneAt ? Date.parse(o.doneAt) : null,
-    }));
-  } catch (err) {
-    // A server without after-market orders answers 404: nothing waiting.
-    if (statusOf(err) === 404) return [];
-    throw err;
-  }
-}
-
-/** Whether the server holds orders placed while NSE is closed for the next open. False when it can't say. */
-export async function ordersWaitForOpen(): Promise<boolean> {
-  try {
-    const res = await axios.get(v2() + "/me/pending", { headers: authHeaders() });
-    return res.data?.queueing === true;
-  } catch {
-    return false;
-  }
+  await settle();
+  return readAccount().pending.reverse();
 }
 
 /** Cancels a waiting order. False when it had already filled or been cancelled. */
 export async function cancelPending(id: number): Promise<boolean> {
-  try {
-    await axios.delete(v2() + `/me/pending/${id}`, { headers: authHeaders() });
+  return updateAccount((a) => {
+    const o = a.pending.find((p) => p.id === id);
+    if (o?.status !== "queued") return false;
+    o.status = "cancelled";
+    o.doneAt = Date.now();
     return true;
-  } catch (err) {
-    if (statusOf(err) === 404) return false;
-    throw err;
-  }
-}
-
-/* ─── Auth ────────────────────────────────────────────────────────────── */
-
-/** Pass the already-hashed password, as the login page does today. */
-export async function login(username: string, hashedPassword: string, turnstileToken?: string) {
-  return axios.post(API_URL + "/login", { username, password: hashedPassword, turnstileToken });
-}
-
-/** Body: { username, email, password } with the password already hashed. */
-export async function register(body: Record<string, string>) {
-  return axios.post(API_URL + "/register", body);
-}
-
-export const googleAuthURL = () => API_URL + "/auth/oauth/google";
-
-export type Session = { token: string; clientID: string; username: string; email?: string };
-
-/** Client ID and a fresh signed nonce for Google's sign-in library (FedCM). */
-export async function googleFedcmConfig(): Promise<{ clientId: string; nonce: string }> {
-  const { data } = await axios.get(API_URL + "/auth/oauth/google/fedcm", { timeout: 5000 });
-  return data;
-}
-
-/** Trades Google's ID token for a Foursight session. */
-export async function googleIdTokenSignIn(credential: string, nonce: string): Promise<Session> {
-  const { data } = await axios.post(API_URL + "/auth/oauth/google/idtoken", { credential, nonce });
-  return data;
-}
-
-/* ─── Profile ─────────────────────────────────────────────────────────── */
-
-export type Profile = {
-  displayName: string;
-  handle: string;
-  /** Only ever sent to the person themselves. */
-  email: string;
-  avatar: "photo" | "initials";
-  photoUrl: string | null;
-  signIn: { password: boolean; google: boolean };
-  hideFromLeaderboards: boolean;
-  /** ISO time from which the handle can change again; null when it can now. */
-  handleChangeableFrom: string | null;
-};
-
-export type ProfilePatch = Partial<Pick<Profile, "displayName" | "handle" | "avatar" | "hideFromLeaderboards">>;
-
-/** The server's own message for a failed request, or the fallback. */
-export function errorMessage(err: unknown, fallback: string): string {
-  const m = (err as AxiosError<{ message?: string }>)?.response?.data?.message;
-  return typeof m === "string" && m ? m : fallback;
-}
-
-/** The signed-in person's profile. Null when the server has no profiles yet. */
-export async function getProfile(): Promise<Profile | null> {
-  try {
-    const { data } = await axios.get(v2() + "/me/profile", { headers: authHeaders() });
-    return data;
-  } catch (err) {
-    if (statusOf(err) === 404) return null;
-    throw err;
-  }
-}
-
-export async function updateProfile(patch: ProfilePatch): Promise<Profile> {
-  const { data } = await axios.put(v2() + "/me/profile", patch, { headers: authHeaders() });
-  return data;
-}
-
-/** Adds a password to an account that signs in only with Google. Pass the hashed password, as sign-up does. */
-export async function addPassword(hashedPassword: string): Promise<Profile> {
-  const { data } = await axios.post(v2() + "/me/password", { password: hashedPassword }, { headers: authHeaders() });
-  return data;
-}
-
-/** Links a Google account (from the browser's account chooser) to this account. */
-export async function linkGoogle(credential: string, nonce: string): Promise<Profile> {
-  const { data } = await axios.post(v2() + "/me/google", { credential, nonce }, { headers: authHeaders() });
-  return data;
+  });
 }

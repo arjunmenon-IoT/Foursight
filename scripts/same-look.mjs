@@ -28,8 +28,6 @@ const PAGES = [
   ["stock", "/stocks/RELIANCE"],
   ["unknown-stock", "/stocks/NOTASTOCK"],
   ["search", "/search"],
-  ["login", "/login"],
-  ["signup", "/signup"],
   ["portfolio", "/portfolio"],
   ["watchlist", "/watchlist"],
   ["credits", "/credits"],

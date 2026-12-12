@@ -12,14 +12,13 @@
 // How it decides, file by file (git diff --name-only base HEAD):
 //   - Anything every page loads runs everything: the root layout and all it imports
 //     (navbar, tab bar, search, theme, fonts, globals.css, shared lib code), files at
-//     the app root that apply to every route, proxy.ts, public/, config and package
+//     the app root that apply to every route, public/, config and package
 //     files, and the Load check itself.
-//   - A file only some pages import runs those pages, signed in and signed out, at
+//   - A file only some pages import runs those pages, on a first and a return visit, at
 //     every size and in both themes. It follows imports (static, dynamic, re-exports,
 //     "@/" paths) from each page and the layouts above it.
 //   - Files no page can load (Markdown, docs, other workflows and scripts, route handlers
-//     and code only they import, the og, mcp and md routes, sign-out and sign-in callback
-//     redirects, icons) run nothing.
+//     and code only they import, the og, mcp and md routes, icons) run nothing.
 //   - A file it can't place runs everything, so a new page or a path it doesn't
 //     understand never slips past.
 // If no page is picked, the page check doesn't run: those pages are the same as on main,
@@ -38,7 +37,7 @@ const exists = (p) => fs.existsSync(p) && fs.statSync(p).isFile();
 
 export function checkedPages(src = fs.readFileSync(path.join(ROOT, "scripts/load-check.mjs"), "utf8")) {
   const out = [];
-  for (const list of ["PUBLIC", "PRIVATE"]) {
+  for (const list of ["FIRST", "RETURN"]) {
     const m = src.match(new RegExp(`const ${list} = \\[([\\s\\S]*?)\\n  \\];`));
     if (!m) throw new Error(`Can't find ${list} in scripts/load-check.mjs`);
     for (const [, name, p] of m[1].matchAll(/\["([^"]+)",\s*"([^"]+)"\]/g)) out.push({ name, path: p });
@@ -135,7 +134,6 @@ function closure(roots) {
 const ALWAYS_ALL = [
   /^scripts\/load-check(-pages)?\.mjs$/,
   /^\.github\/workflows\/load-check\.yml$/,
-  /^proxy\.ts$/,
   /^public\//,
   /^(package|package-lock)\.json$/,
   /^(next|postcss|tailwind|eslint)\.config\.(m?js|ts)$/,
@@ -156,7 +154,7 @@ const NEVER = [
   /^\.gitignore$/,
   /^\.github\//, // other workflows (load-check.yml is in ALWAYS_ALL, checked first)
   /^scripts\//, // other scripts (load-check*.mjs is in ALWAYS_ALL, checked first)
-  /^app\/(og|mcp|md|logout|auth|\.well-known)\//, // image cards, agent and markdown routes, redirects
+  /^app\/(og|mcp|md|\.well-known)\//, // image cards, agent and markdown routes
   /^app\/(sitemap|manifest)\.ts$/,
   /^app\/(favicon\.ico|icon\.svg|apple-icon\.png)$/,
 ];
@@ -179,7 +177,7 @@ function routeHandlerFiles() {
 export function pick(changed) {
   const pages = checkedPages();
   const shared = closure(
-    ["app/layout.tsx", "app/layout.ts", "proxy.ts"].map((f) => path.join(ROOT, f)).filter(exists),
+    ["app/layout.tsx", "app/layout.ts"].map((f) => path.join(ROOT, f)).filter(exists),
   );
   const byPage = new Map();
   for (const p of pages) {

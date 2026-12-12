@@ -1,20 +1,17 @@
-/* eslint-disable @next/next/no-img-element */
 "use client";
 import Link from "next/link";
 import { openSearch, warmSearch } from "@/app/components/search/open";
 import { SearchShortcut } from "@/app/components/ds/Kbd";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { History, LogOut, Palette, Search, Settings, TrendingUp, User, Vibrate } from "lucide-react";
-import { ThemeSwitch, ThemeToggle } from "@/app/components/theme/ThemeToggle";
-import { LinkButton } from "@/app/components/ds/Button";
+import { Gauge, History, Palette, Search, TrendingUp, Vibrate } from "lucide-react";
+import { ThemeSwitch } from "@/app/components/theme/ThemeToggle";
 import { usePending, waiting } from "@/app/lib/pending";
-import { AuthSwitch, SignedIn } from "@/app/components/auth/AuthState";
 import { cn } from "@/app/lib/utils";
 import { LogoMark } from "@/app/components/ds/Logo";
 import { wrap } from "@/app/components/ds/Section";
 import { haptic, hapticsEnabled, hapticsSupported, setHapticsEnabled } from "@/app/lib/haptics";
-import { useProfile } from "@/app/lib/profile";
+import { useName } from "@/app/lib/profile";
 import { UserAvatar } from "@/app/components/ds/UserAvatar";
 
 export const NAV = [
@@ -23,6 +20,9 @@ export const NAV = [
   { href: "/portfolio", label: "Portfolio" },
   { href: "/watchlist", label: "Watchlist" },
 ];
+
+/** The header has room for one more than the phone's tab bar, where it's in the menu. */
+const HEADER_NAV = [...NAV, { href: "/sentiment", label: "Mood" }];
 
 export function isActive(pathname: string, href: string) {
   if (href === "/stocks") return pathname === "/stocks" || pathname === "/topmovers";
@@ -95,7 +95,7 @@ function SearchButton() {
 
 function AccountMenu() {
   const [open, setOpen] = useState(false);
-  const profile = useProfile();
+  const name = useName();
   const box = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   useEffect(() => setOpen(false), [pathname]);
@@ -151,13 +151,8 @@ function AccountMenu() {
         aria-label="Account"
         className="hit h-9 w-9 grid place-items-center rounded-full bg-muted text-muted-foreground hover:text-foreground transition-colors"
       >
-        {/* Same 36px circle in every state: empty while the page hydrates, then the
-            person's picture, or the plain icon until their profile has loaded once. */}
-        {profile === "pending" ? null : profile ? (
-          <UserAvatar profile={profile} size={36} />
-        ) : (
-          <User className="h-[18px] w-[18px]" strokeWidth={1.75} />
-        )}
+        {/* Same 36px circle with or without a name. */}
+        <UserAvatar name={name} size={36} />
       </button>
       <div
           role="menu"
@@ -166,14 +161,8 @@ function AccountMenu() {
           className="menu-pop absolute right-0 mt-2 w-[272px] md:w-[312px] max-w-[calc(100vw-2rem)] p-1.5 rounded-[34px] md:rounded-[38px] bg-popover shadow-[0_16px_48px_-12px_rgb(0_0_0/0.35)] ring-1 ring-border z-50 overflow-hidden"
         >
           <Link role="menuitem" href="/settings" className={item}>
-            {profile && profile !== "pending" ? (
-              <UserAvatar profile={profile} size={36} className="md:!h-10 md:!w-10 md:!text-[15px]" />
-            ) : (
-              icon(Settings)
-            )}
-            {profile && profile !== "pending"
-              ? text(profile.displayName, `@${profile.handle} · Settings`)
-              : text("Settings", "Your name, handle and sign-in")}
+            <UserAvatar name={name} size={36} className="md:!h-10 md:!w-10 md:!text-[15px]" />
+            {name ? text(name, "Settings") : text("Settings", "Your name and practice money")}
           </Link>
           <div className="h-px -mx-1.5 my-1.5 bg-border" />
           <Link role="menuitem" href="/portfolio/orders" className={item}>
@@ -183,6 +172,10 @@ function AccountMenu() {
           <Link role="menuitem" href="/topmovers" className={item}>
             {icon(TrendingUp)}
             {text("Top movers", "Today’s biggest moves")}
+          </Link>
+          <Link role="menuitem" href="/sentiment" className={item}>
+            {icon(Gauge)}
+            {text("Market mood", "Fear or greed today")}
           </Link>
           {buzz != null && (
             <button
@@ -205,11 +198,6 @@ function AccountMenu() {
             <span className="flex-1 min-w-0">{text("Theme")}</span>
             <ThemeSwitch />
           </div>
-          <div className="h-px -mx-1.5 my-1.5 bg-border" />
-          <Link role="menuitem" href="/logout" className={cn(item, "text-negative [--row-hl:rgb(var(--negative)/0.06)] [--row-press:rgb(var(--negative)/0.1)]")}>
-            {icon(LogOut, "bg-negative/10")}
-            {text("Log out")}
-          </Link>
         </div>
     </div>
   );
@@ -236,11 +224,9 @@ export default function Navbar(_props: { logStatus?: boolean }) {
       <div className={cn(wrap, "h-16 flex items-center gap-3 md:gap-10")}>
         <Logo />
 
-        {/* Plain text links. The current page is in full colour; the rest are muted.
-            Signed-in parts of the header are in the HTML for both states; see AuthState. */}
-        <SignedIn>
+        {/* Plain text links. The current page is in full colour; the rest are muted. */}
           <nav className="hidden md:flex items-center gap-8" aria-label="Main">
-            {NAV.map((n) => {
+            {HEADER_NAV.map((n) => {
               const on = isActive(pathname, n.href);
               return (
                 <Link
@@ -254,29 +240,10 @@ export default function Navbar(_props: { logStatus?: boolean }) {
               );
             })}
           </nav>
-        </SignedIn>
 
         <div className="ml-auto flex items-center gap-1 md:gap-2 min-w-0">
           <SearchButton />
-          {/* Signed in, light and dark are in the account menu. */}
-          <AuthSwitch
-            signedIn={<AccountMenu />}
-            signedOut={
-            <>
-            <ThemeToggle />
-            <div className="flex items-center gap-1.5 ml-0.5 md:ml-1">
-              {/* Phones have room for one button. Returning users need Sign in here;
-                  new users meet Get started on the landing page and every stock page. */}
-              <LinkButton href="/login" variant="ghost" size="sm" className="hit">
-                Sign in
-              </LinkButton>
-              <LinkButton href="/signup" size="sm" className="hit hidden sm:inline-flex">
-                Get started
-              </LinkButton>
-            </div>
-            </>
-            }
-          />
+          <AccountMenu />
         </div>
       </div>
     </header>

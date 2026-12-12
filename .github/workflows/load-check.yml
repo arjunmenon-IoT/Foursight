@@ -1,13 +1,12 @@
-# Load check: every page, signed out and signed in, at a phone, 1440 and 1920 width, in
-# light and dark. Fails when a page moves while it loads (layout shift above the limit) or
-# when it shows the wrong sign-in state first (a signed-in visitor seeing "Sign in", or the
-# reverse). Backend answers, fonts and logos are delayed on purpose, so a skeleton that
+# Load check: every page, on a first and a return visit, at a phone, 1440 and 1920 width, in
+# light and dark. Fails when a page moves while it loads (layout shift above the
+# limit). Backend answers, fonts and logos are delayed on purpose, so a skeleton that
 # doesn't match the real layout, a font swap or a logo popping in all show up.
-# Uses a fake backend and a made-up test token; no secrets, no live site.
+# Uses a fake backend and a made-up account; no secrets, no live site.
 # See scripts/load-check.mjs and the "Loading without layout shift" section of CONTRIBUTING.md.
 #
 # On a pull request it opens only the pages the change can reach (scripts/load-check-pages.mjs):
-# a change to one page runs that page, signed in and out, at every size and in both themes.
+# a change to one page runs that page, both visits, at every size and in both themes.
 # Anything every page loads (root layout, navbar, tab bar, shared code, styles, config, this
 # check itself) runs every page, and a change no page loads (docs, other workflows) runs none.
 # Every push to main, and a run by hand, runs every page.
@@ -93,7 +92,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
           (npm run start -- -p 3000 > "$RUNNER_TEMP/next.log" 2>&1 &)
-          for i in $(seq 1 60); do curl -sf http://localhost:3000/login >/dev/null && break; sleep 1; done
+          for i in $(seq 1 60); do curl -sf http://localhost:3000/stocks >/dev/null && break; sleep 1; done
       - name: Install Playwright and Chromium
         uses: ./.github/actions/playwright
         with:
@@ -101,7 +100,7 @@ jobs:
       - name: Check every page loads still
         working-directory: ${{ runner.temp }}/load
         env:
-          # Fails the check when a page moves while loading or shows the wrong sign-in state.
+          # Fails the check when a page moves while loading.
           REPORT_ONLY: "0"
           # Empty means every page.
           PAGES: ${{ needs.pick.outputs.pages != 'all' && needs.pick.outputs.pages || '' }}

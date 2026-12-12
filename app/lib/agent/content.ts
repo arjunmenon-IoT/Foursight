@@ -60,8 +60,8 @@ function frontMatter(title: string, path: string, description?: string): string 
 
 const ABOUT = [
   `${SITE_NAME} is a free, open-source paper trading website for the Indian stock market.`,
-  `Every new account gets ${START_CASH} of practice money to buy and sell NSE-listed stocks at live market prices.`,
-  "No real money goes in or out, there's nothing to pay and no card is needed.",
+  `Everyone starts with ${START_CASH} of practice money to buy and sell NSE-listed stocks at live market prices.`,
+  "No real money goes in or out, there's nothing to pay and no account or card is needed.",
 ].join(" ");
 
 const FEATURES = [
@@ -70,15 +70,17 @@ const FEATURES = [
   "Market and after-hours orders: an order placed while the market's closed fills at the next open.",
   "A portfolio with holdings, cash, invested amount, day's and overall profit and loss, and order history.",
   "Watchlists, top gainers and losers, and live levels for the Nifty 50, Sensex, Bank Nifty, Fin Nifty and Nifty Midcap Select.",
-  "Sign in with Google or a username and password. Works on phones and can be installed as an app.",
+  "A market mood score from India VIX, FII flows, the Nifty put-call ratio, breadth and momentum, and news sentiment for each stock.",
+  "No sign-up: the practice account is saved in the visitor's browser. Works on phones and can be installed as an app.",
 ];
 
 const PAGES: [string, string, string][] = [
   ["Home", "/", "What Foursight is and the market right now"],
   ["Explore NSE stocks", "/stocks", "Every stock Foursight lists, by symbol"],
   ["Top movers", "/topmovers", "Today's biggest gainers and losers on the NSE"],
+  ["Market mood", "/sentiment", "How fearful or greedy the Indian market looks today, and why"],
   ...INDICES.map((i): [string, string, string] => [i.name, `/indices/${i.slug}`, `Live ${i.full} level and chart`]),
-  ["Sign up", "/signup", `Open a free account with ${START_CASH} of practice money`],
+  ["Start trading", "/dashboard", `Practise with ${START_CASH} of virtual money, no sign-up`],
   ["Credits", "/credits", "Data sources and open-source credits"],
 ];
 
@@ -133,7 +135,7 @@ export function llmsFullTxt(): string {
     "",
     "## How trading works on Foursight",
     "",
-    `- A new account starts with ${START_CASH} of virtual cash.`,
+    `- Everyone starts with ${START_CASH} of virtual cash. There are no user accounts: cash, trades and the watchlist are saved in the browser.`,
     "- Buy and sell orders fill at the live NSE price while the market's open.",
     "- Orders placed while the market's closed wait and fill at the next 9:15 AM IST open.",
     "- Holdings show the average buy price, current value and profit or loss. Realised profit is kept when you sell.",
@@ -206,7 +208,7 @@ export function skillMd(): string {
     "",
     "## Practise trading",
     "",
-    `People can open a free account at ${absolute("/signup")} and get ${START_CASH} of virtual money to trade NSE stocks at live prices. Each stock's page is ${SITE_URL}/stocks/SYMBOL.`,
+    `People can start at ${absolute("/dashboard")} with ${START_CASH} of virtual money and trade NSE stocks at live prices, with no sign-up. Each stock's page is ${SITE_URL}/stocks/SYMBOL.`,
     "",
   ].join("\n");
 }
@@ -258,7 +260,7 @@ async function home(): Promise<MarkdownPage> {
         "",
         ABOUT,
         "",
-        `${link(`Start with ${START_CASH}`, "/signup")} · ${link("Explore stocks", "/stocks")} · ${link("Top movers", "/topmovers")}`,
+        `${link(`Start with ${START_CASH}`, "/dashboard")} · ${link("Explore stocks", "/stocks")} · ${link("Top movers", "/topmovers")}`,
         "",
         "## What you can do",
         "",
@@ -350,7 +352,7 @@ async function stock(raw: string): Promise<MarkdownPage> {
   lines.push(
     "## Practise trading it",
     "",
-    `${link(`Trade ${symbol} with virtual money`, path)}. New accounts get ${START_CASH} of practice money: ${link("sign up free", "/signup")}.`,
+    `${link(`Trade ${symbol} with virtual money`, path)}. Everyone starts with ${START_CASH} of practice money, with no sign-up.`,
     "",
     "_Prices are for practice and aren't investment advice._",
     "",
@@ -427,9 +429,6 @@ export async function markdownFor(segments: string[]): Promise<MarkdownPage> {
   if (a === "indices" && b) return indexPage(b);
   if (b) return notFound(path);
   if (a === "topmovers") return topMovers();
-  if (a === "signup")
-    return simple("Sign up", "/signup", `Open a free Foursight account to practise trading NSE stocks. You get ${START_CASH} of virtual money. Sign up with Google or a username and password at ${absolute("/signup")}. No card or payment is needed.`);
-  if (a === "login") return simple("Sign in", "/login", `Sign in to Foursight at ${absolute("/login")} with Google or your username and password.`);
   if (a === "credits")
     return simple("Credits", "/credits", `Foursight is open source (${GITHUB_URL}) and built by h0i5 (${AUTHOR_URL}). Charts by TradingView Lightweight Charts, used under the Apache 2.0 licence. Prices come from NSE market data. Foursight is for practice only and uses virtual money.`);
   return notFound(path);

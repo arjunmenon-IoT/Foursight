@@ -26,11 +26,10 @@ import {
 } from "@/app/lib/api";
 import { summarize, type Summary } from "@/app/lib/portfolio";
 import { croreCap, price, rupees } from "@/app/lib/format";
-import { username } from "@/app/lib/session";
-import { firstName, useProfile } from "@/app/lib/profile";
+import { useName } from "@/app/lib/profile";
 import { companyName } from "@/app/lib/names";
-import { saveWatchlist } from "@/app/lib/watch-cache";
 import { INDICES, getIndexDay, type IndexId } from "@/app/lib/indices";
+import { MoodLine } from "@/app/components/sentiment/MoodLine";
 import { IndexCards } from "@/app/components/ds/IndexCards";
 import { cn } from "@/app/lib/utils";
 import { InstallPrompt } from "@/app/components/pwa/InstallPrompt";
@@ -39,16 +38,16 @@ import { InstallPrompt } from "@/app/components/pwa/InstallPrompt";
 const CAPS = 10;
 const MOVERS = 4;
 
+const NO_WATCHLIST = <Empty title="Nothing here yet" body="Tap the star on any stock to follow it here." action="Explore stocks" href="/stocks" />;
+
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
 export default function DashboardPage() {
-  const profile = useProfile();
-  const [tokenName, setTokenName] = useState("");
-  // The person's first name once their profile is known; the sign-in name until then.
-  const name = firstName(profile) || (profile === "pending" ? "" : tokenName);
+  // Their first name, if they've given one in Settings.
+  const name = useName().split(/\s+/)[0];
   const [hello, setHello] = useState("");
   const [sum, setSum] = useState<Summary | null>(null);
   const [indices, setIndices] = useState<IndexQuote[] | null>(null);
@@ -59,21 +58,17 @@ export default function DashboardPage() {
   const [cap, setCap] = useState<CapBucket>("large");
 
   useEffect(() => {
-    setTokenName(username());
     setHello(greeting());
     Promise.all([getAccount(0), getProfit().catch(() => null)])
       .then(([a, p]) => setSum(summarize(a, p)))
       .catch(() => {});
     getIndices().then(setIndices).catch(() => setIndices([]));
-    // Today's line for each index card; no sign-in or database reads.
+    // Today's line for each index card; no database reads.
     INDICES.forEach((x) => getIndexDay(x.id).then((pts) => setIndexDays((d) => ({ ...d, [x.id]: pts }))));
     getMoversByCap().then(setMovers).catch(() => {});
     getMarketCapLeaders().then(setCaps).catch(() => setCaps([]));
     getWatchlist()
-      .then((xs) => {
-        setWatch(xs);
-        saveWatchlist(xs.map((x) => x.symbol));
-      })
+      .then(setWatch)
       .catch(() => setWatch([]));
   }, []);
 
@@ -108,7 +103,12 @@ export default function DashboardPage() {
             )}
           </div>
 
-          <IndexCards indices={indices} days={indexDays} />
+          <div>
+            <IndexCards indices={indices} days={indexDays} />
+            <div className="mt-4">
+              <MoodLine />
+            </div>
+          </div>
 
           {/* Movers */}
           <Section title="Top movers" action="See all" href="/topmovers">
@@ -185,11 +185,11 @@ export default function DashboardPage() {
         <aside>
           <div className="lg:sticky lg:top-24">
             <Section title="Watchlist" action="Edit" href="/watchlist">
-              <Hold id="home-watch" ready={!!watch} fallback={<RowSkeleton rows={4} hold="home-watch" />}>
+              <Hold id="home-watch" ready={!!watch} fallback={<RowSkeleton rows={4} hold="home-watch" />} empty={NO_WATCHLIST}>
                 {watch?.length ? (
                   watch.slice(0, 8).map((w) => <StockRow key={w.symbol} {...w} name={companyName(w.symbol)} />)
                 ) : (
-                  <Empty title="Nothing here yet" body="Tap the star on any stock to follow it here." action="Explore stocks" href="/stocks" />
+                  NO_WATCHLIST
                 )}
               </Hold>
             </Section>
