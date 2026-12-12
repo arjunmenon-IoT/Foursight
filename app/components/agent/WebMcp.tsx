@@ -19,6 +19,7 @@ const PAGES: Record<string, string> = {
   stocks: "/stocks",
   top_movers: "/topmovers",
   market_mood: "/sentiment",
+  stock_rankings: "/rankings",
   dashboard: "/dashboard",
   portfolio: "/portfolio",
   watchlist: "/watchlist",

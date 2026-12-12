@@ -7,10 +7,10 @@
 import { symbols } from "@/app/components/symbols";
 import { marketOpen } from "../market-hours";
 import { titleCase } from "../text";
-import { toneOf, type Deal, type Item, type Options } from "./score";
+import { filingTone, toneOf, type Deal, type Item, type Options } from "./score";
 
 // NSE leaves requests without a "Mozilla/5.0" prefix hanging. The rest says who we are.
-const HEADERS = { "User-Agent": "Mozilla/5.0 (compatible; Foursight/1.0)", Accept: "application/json, application/xml, text/xml" };
+export const HEADERS = { "User-Agent": "Mozilla/5.0 (compatible; Foursight/1.0)", Accept: "application/json, application/xml, text/xml" };
 
 async function get(url: string, revalidate: number): Promise<Response> {
   const res = await fetch(url, { headers: HEADERS, next: { revalidate }, signal: AbortSignal.timeout(8000) });
@@ -117,7 +117,7 @@ export async function deals(): Promise<Deal[]> {
     .sort((a, b) => b.quantity * b.price - a.quantity * a.price);
 }
 
-const istDate = (t: number) => new Date(t).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" }).replace(/\//g, "-");
+export const istDate = (t: number) => new Date(t).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" }).replace(/\//g, "-");
 
 /** What the company told the exchange in the past two weeks, newest first. */
 export async function filings(symbol: string): Promise<Item[]> {
@@ -129,7 +129,7 @@ export async function filings(symbol: string): Promise<Item[]> {
   return (Array.isArray(rows) ? rows : [])
     .map((r: any): Item => {
       const title = String(r?.attchmntText || r?.desc || "").replace(/\s+/g, " ").trim();
-      return { title, link: safeLink(r?.attchmntFile), source: String(r?.desc ?? "Filing"), time: Date.parse(`${r?.sort_date}`.replace(" ", "T") + "+05:30") || null, tone: toneOf(title) };
+      return { title, link: safeLink(r?.attchmntFile), source: String(r?.desc ?? "Filing"), time: Date.parse(`${r?.sort_date}`.replace(" ", "T") + "+05:30") || null, tone: filingTone(`${r?.desc ?? ""}: ${title}`) };
     })
     .filter((x) => x.title && x.link);
 }
@@ -173,7 +173,7 @@ export async function marketNews(): Promise<Item[]> {
 }
 
 /** Live price and quote pages that turn up among the headlines. */
-const QUOTE_PAGE = /\b(share|stock) price\b.*\b(live|today|quote|chart|history|nse|bse)\b|\bquote\b/i;
+export const QUOTE_PAGE = /\b(share|stock) price\b.*\b(live|today|quote|chart|history|nse|bse)\b|\bquote\b/i;
 
 /**
  * A test for headlines about this company: its name or symbol as whole words, not counting

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import { Page, PageTitle, Section } from "@/app/components/ds/Section";
 import { StatGrid } from "@/app/components/ds/StatGrid";
 import { LoadError } from "@/app/components/ds/LoadError";
@@ -84,6 +85,12 @@ export default function SentimentPage() {
               today and doesn&apos;t predict tomorrow.
             </p>
           </div>
+
+          <Link href="/rankings" className="row-hover row-bleed flex h-12 items-center gap-2">
+            <span className="text-muted-foreground">Stock rankings</span>
+            <span className="font-semibold">What to buy and avoid</span>
+            <ArrowUpRight aria-hidden className="ml-auto h-4 w-4 text-muted-foreground" />
+          </Link>
 
           <Section title="What goes into it">
             <div className="divide-y divide-border">

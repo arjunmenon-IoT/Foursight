@@ -185,8 +185,13 @@ const RANGE_STEP = { "1D": [75, 300], "1W": [80, 3600], "1M": [90, 8 * 3600], "1
 // The site's own sentiment routes, answered in the browser like the backend's.
 const HEADLINE = (tone, i) => ({ title: i % 2 ? "Shares rise" : "A longer headline about the company that takes two lines on a phone and one on a laptop", link: `https://example.com/${i}`, source: "A paper", time: ago(60 * i), tone });
 const OPTIONS = (symbol, name) => ({ symbol, name, expiry: "15-Dec-2026", spot: 24850, pcr: 1.1, maxPain: 24800, callWall: 25500, putWall: 24000 });
+const RANKED = ["INFY", "TATASTEEL", "ITC", "SBIN", "WIPRO", "HCLTECH", "BHARTIARTL", "SUNPHARMA", "NTPC", "TITAN", "RELIANCE", "TCS", "HDFCBANK", "LT", "AXISBANK"];
+const ranking = {
+  date: "2026-12-08", mood: 62, buyAt: 60, missing: [],
+  rows: RANKED.map((symbol, i) => ({ symbol, price: 1500 - i, changePct: 1.2 - i / 5, rank: i + 1, score: 80 - i * 4, verdict: i < 6 ? "buy" : i < 10 ? "hold" : "avoid", trend: 30 - i * 4, range: 95 - i * 6, up: 2, down: i % 3, pcr: 0.6, deals: null, thin: false })),
+};
 const sentiment = (pathname) =>
-  pathname.endsWith("/market")
+  pathname.endsWith("/ranking") ? ranking : pathname.endsWith("/market")
     ? {
         score: 62,
         inputs: ["India VIX", "Momentum", "Price strength", "Breadth", "Foreign investors", "Put-call ratio"].map((name, i) => ({ id: String(i), name, value: "12.3", note: "What this reading is made of", score: 40 + i * 8 })),
@@ -249,6 +254,7 @@ async function run() {
     ["explore", "/stocks"],
     ["topmovers", "/topmovers"],
     ["sentiment", "/sentiment"],
+    ["rankings", "/rankings"],
     ["stock", "/stocks/RELIANCE"],
     ["index", "/indices/nifty-50"],
     ["search", "/search"],

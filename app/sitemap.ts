@@ -11,6 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: absolute("/stocks"), lastModified: now, changeFrequency: "daily", priority: 0.8 },
     { url: absolute("/topmovers"), lastModified: now, changeFrequency: "daily", priority: 0.8 },
     { url: absolute("/sentiment"), lastModified: now, changeFrequency: "daily", priority: 0.8 },
+    { url: absolute("/rankings"), lastModified: now, changeFrequency: "daily", priority: 0.8 },
     { url: absolute("/credits"), changeFrequency: "yearly", priority: 0.2 },
   ];
   for (const i of INDICES) {

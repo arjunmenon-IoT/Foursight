@@ -19,6 +19,7 @@ const PAGES: Record<string, (open: boolean) => Promise<Copy> | Copy> = {
   stocks: () => ({ big: count, title: "NSE stocks to practice on", sub: "Search any company and trade it with virtual money." }),
   search: () => ({ title: "Search NSE stocks", sub: "Find any company by name or symbol." }),
   sentiment: () => ({ title: "Fear or greed today?", sub: "India VIX, FII flows, options and headlines in one place." }),
+  rankings: () => ({ title: "Buy or avoid?", sub: "Every NSE stock ranked by trend, news, options and big deals." }),
   credits: () => ({ title: "Credits", sub: "The people and open-source projects behind Foursight." }),
   topmovers: async (open) => {
     const top = await topGainers(3);

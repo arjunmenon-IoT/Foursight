@@ -35,6 +35,7 @@ Foursight is a powerful web application designed to empower Indian stock market 
     <img alt="Top Movers" src="docs/screenshots/topmovers-desktop-light.webp">
   </picture>
 - **Market Mood:** A fear and greed score from India VIX, FII flows, the Nifty put-call ratio, breadth and momentum, plus news sentiment on every stock page.
+- **Stock Rankings:** Every NSE stock from the strongest buy to the strongest avoid, by price trend, news, filings, options and big deals.
 - **Portfolio Management:** Build and customize your own virtual portfolios, track your paper trades, and monitor your overall performance.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/portfolio-desktop-dark.webp">

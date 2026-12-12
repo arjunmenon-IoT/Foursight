@@ -69,10 +69,10 @@ export function stockLabel(score: number): string {
 
 // Phrases come first and are taken out of the text before single words are counted, so
 // "loss narrows" isn't read as a loss.
-const GOOD_PHRASES = /\b(loss(es)? narrows?|narrows? loss(es)?|beats? (estimates?|expectations?|street)|raises? (target|stake|guidance)|target (price )?(raised|hiked)|all[- ]time high|record high|52[- ]week high|order win|wins? (an? )?(order|contract|deal)s?|debt[- ]free|debt (falls?|cut|reduced)|buy rating|rated (a )?(strong )?buy)\b/g;
-const BAD_PHRASES = /\b(profit (falls?|drops?|declines?|slips?|slumps?|down)|misses? (estimates?|expectations?|street)|cuts? (target|stake|guidance|jobs)|target (price )?cut|52[- ]week low|all[- ]time low|record low|sell rating|rated (a )?(strong )?sell|profit booking|show[- ]cause|gains? (erased|wiped)|erases? gains?)\b/g;
+const GOOD_PHRASES = /\b(up \d+% from (a |its )?52[- ]week low|wins? appeal|loss(es)? narrows?|narrows? loss(es)?|beats? (estimates?|expectations?|street)|raises? (target|stake|guidance)|target (price )?(raised|hiked)|all[- ]time high|record high|52[- ]week high|order win|wins? (an? )?(order|contract|deal)s?|debt[- ]free|debt (falls?|cut|reduced)|buy rating|rated (a )?(strong )?buy)\b/g;
+const BAD_PHRASES = /\b(loss(es)? widens?|downgrades?|downgraded|profit (dips?|falls?|drops?|declines?|slips?|slumps?|down)|misses? (estimates?|expectations?|street)|cuts? (target|stake|guidance|jobs)|target (price )?cut|52[- ]week low|all[- ]time low|record low|sell rating|rated (a )?(strong )?sell|profit booking|show[- ]cause|gains? (erased|wiped)|erases? gains?)\b/g;
 const GOOD = /\b(surges?|surged|soars?|soared|jumps?|jumped|rall(y|ies|ied)|gains?|gained|rises?|rose|climbs?|climbed|zooms?|zoomed|upgrades?|upgraded|outperforms?|bullish|profits?|growth|strong|robust|rebounds?|rebounded|approval|approves?|approved|bonus|dividend|buyback|expansion|higher|bags|secures?|secured)\b/g;
-const BAD = /\b(falls?|fell|drops?|dropped|slumps?|slumped|plunges?|plunged|tumbles?|tumbled|slips?|slipped|sinks?|sank|crash(es|ed)?|declines?|declined|losses|loss|downgrades?|downgraded|underperforms?|bearish|weak|weaker|probe|fraud|penalty|fined|lawsuit|default|defaults|resigns?|resigned|resignation|raids?|selloff|sell-off|lower|warns?|warning|concerns?|fears?|disruption|recall)\b/g;
+const BAD = /\b(falls?|fell|drops?|dropped|slumps?|slumped|plunges?|plunged|tumbles?|tumbled|slips?|slipped|dips?|dipped|sinks?|sank|crash(es|ed)?|declines?|declined|losses|loss|downgrades?|downgraded|underperforms?|bearish|weak|weaker|probe|fraud|penalty|fined|lawsuit|default|defaults|resigns?|resigned|resignation|raids?|selloff|sell-off|lower|warns?|warning|concerns?|fears?|disruption|recall)\b/g;
 
 /** Whether a headline reads as good news (1), bad news (-1) or neither (0), from the words in it. */
 export function toneOf(text: string): Tone {
@@ -83,6 +83,24 @@ export function toneOf(text: string): Tone {
   t = t.replace(GOOD_PHRASES, " ").replace(BAD_PHRASES, " ");
   n += (t.match(GOOD) ?? []).length - (t.match(BAD) ?? []).length;
   return n > 0 ? 1 : n < 0 ? -1 : 0;
+}
+
+const FILING_GOOD =
+  /\b(bagging|bags?|bagged|receiv(es?|ed|ing|al)|receipt|award(s|ed|ing)?|secur(es?|ed|ing)|wins?|won)\b.{0,60}\b(orders?|contracts?|projects?|tenders?|letters? of (award|intent|acceptance))\b|usfda.{0,60}\bapproval|\bapproval\b.{0,60}(usfda|food and drug)|\bbuy-?back\b|\bbonus (issue|shares?)\b|\bbonus at the ratio\b|credit rating.{0,80}\bupgrad|\bupgrad\w+.{0,40}\brating/;
+const FILING_BAD =
+  /\bresign\w*.{0,60}\b(auditors?|managing director|chief (executive|financial) officer|ceo|cfo)\b|\b(penalty|fraud|default(s|ed)? (in|on)|show[- ]cause|insolvency|search and seizure|warning letter|import alert|fire (incident|at)|suspension of (operations|production)|strike|lock-?out)\b|credit rating.{0,80}\bdowngrad|\bdowngrad\w+.{0,40}\brating/;
+
+/**
+ * The same for a company's filing. Filings are mostly set wording ("approved", "resignation of
+ * director"), so only events that matter to shareholders count.
+ */
+export function filingTone(text: string): Tone {
+  const t = text.toLowerCase();
+  if (/no (penalty|default|fraud)|compliance certificate|\bnil\b/.test(t)) return 0;
+  if (FILING_BAD.test(t)) return -1;
+  // An order from a tax office or a court isn't a customer's order.
+  const official = /commissioner|\bgst\b|\btax\b|customs|excise|tribunal|\bcourt\b|nclat?\b|compliance certificate/.test(t);
+  return FILING_GOOD.test(t) && !official ? 1 : 0;
 }
 
 /**

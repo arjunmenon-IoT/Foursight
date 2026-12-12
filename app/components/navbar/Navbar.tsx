@@ -4,7 +4,7 @@ import { openSearch, warmSearch } from "@/app/components/search/open";
 import { SearchShortcut } from "@/app/components/ds/Kbd";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Gauge, History, Palette, Search, TrendingUp, Vibrate } from "lucide-react";
+import { Gauge, History, ListOrdered, Palette, Search, TrendingUp, Vibrate } from "lucide-react";
 import { ThemeSwitch } from "@/app/components/theme/ThemeToggle";
 import { usePending, waiting } from "@/app/lib/pending";
 import { cn } from "@/app/lib/utils";
@@ -21,8 +21,8 @@ export const NAV = [
   { href: "/watchlist", label: "Watchlist" },
 ];
 
-/** The header has room for one more than the phone's tab bar, where it's in the menu. */
-const HEADER_NAV = [...NAV, { href: "/sentiment", label: "Mood" }];
+/** A laptop's header has room for these two as well. On phones and tablets they're in the menu. */
+const HEADER_NAV = [...NAV, { href: "/rankings", label: "Rankings" }, { href: "/sentiment", label: "Mood" }];
 
 export function isActive(pathname: string, href: string) {
   if (href === "/stocks") return pathname === "/stocks" || pathname === "/topmovers";
@@ -72,7 +72,7 @@ function SearchButton() {
         onClick={onClick}
         onPointerEnter={warmSearch}
         onFocus={warmSearch}
-        className="hidden md:flex items-center gap-2 h-10 w-56 lg:w-72 rounded-full bg-muted pl-4 pr-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+        className="hidden md:flex items-center gap-2 h-10 w-56 xl:w-72 rounded-full bg-muted pl-4 pr-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
       >
         <Search className="h-4 w-4 shrink-0" strokeWidth={2} />
         <span className="flex-1">Search stocks</span>
@@ -173,6 +173,10 @@ function AccountMenu() {
             {icon(TrendingUp)}
             {text("Top movers", "Today’s biggest moves")}
           </Link>
+          <Link role="menuitem" href="/rankings" className={item}>
+            {icon(ListOrdered)}
+            {text("Stock rankings", "What to buy and what to avoid")}
+          </Link>
           <Link role="menuitem" href="/sentiment" className={item}>
             {icon(Gauge)}
             {text("Market mood", "Fear or greed today")}
@@ -233,7 +237,7 @@ export default function Navbar(_props: { logStatus?: boolean }) {
                   key={n.href}
                   href={n.href}
                   aria-current={on ? "page" : undefined}
-                  className={cn("hit text-[15px] font-medium transition-colors", on ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
+                  className={cn("hit text-[15px] font-medium transition-colors", on ? "text-foreground" : "text-muted-foreground hover:text-foreground", !NAV.includes(n) && "hidden lg:block")}
                 >
                   {n.label}
                 </Link>
