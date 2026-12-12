@@ -1,5 +1,5 @@
 "use client";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { Button, buttonClass } from "@/app/components/ds/Button";
@@ -10,36 +10,31 @@ import { Segmented } from "@/app/components/ds/Segmented";
 import { RowSkeleton, SkeletonText } from "@/app/components/ds/Skeleton";
 import { StockRow } from "@/app/components/ds/StockRow";
 import { Meter } from "@/app/components/sentiment/parts";
+import { checked, VERDICTS } from "@/app/components/sentiment/verdict";
 import { getRanking } from "@/app/lib/api";
 import { price } from "@/app/lib/format";
 import { companyName } from "@/app/lib/names";
 import { marketLabel } from "@/app/lib/sentiment/score";
-import { reasons, WEIGHTS, type Ranking, type RankRow, type Verdict } from "@/app/lib/sentiment/rank-score";
+import { reasons, SELL_AT, WEIGHTS, type RankRow, type Verdict } from "@/app/lib/sentiment/rank-score";
+import { useEveryMinute } from "@/app/lib/sentiment/use-minute";
 import { titleCase } from "@/app/lib/text";
 import { cn } from "@/app/lib/utils";
 
 const ROWS = 50;
 
-const VERDICTS: Record<Verdict, { label: string; cls: string }> = {
-  buy: { label: "Buy", cls: "text-positive" },
-  hold: { label: "Hold", cls: "text-muted-foreground" },
-  avoid: { label: "Avoid", cls: "text-negative" },
-};
-
 const MADE_OF: [string, number, string][] = [
-  ["Three-month trend", WEIGHTS.trend, "Its return against the typical stock's"],
-  ["News and filings", WEIGHTS.news, "Good against bad in the past week, from the words used"],
-  ["Place in its year's range", WEIGHTS.range, "Near its high counts for it, near its low against"],
-  ["Options", WEIGHTS.options, "Puts for each call, for the larger stocks that have them"],
-  ["Big deals", WEIGHTS.deals, "Whether large investors bought or sold on the latest day"],
+  ["Past 3 months", WEIGHTS.trend, "Did it do better or worse than most stocks?"],
+  ["News", WEIGHTS.news, "Is this week's news about it good or bad?"],
+  ["Past year", WEIGHTS.range, "Is the price near its highest or its lowest?"],
+  ["Big traders", WEIGHTS.options, "Are futures and options traders betting it goes up or down?"],
+  ["Big deals", WEIGHTS.deals, "Did large investors just buy or sell a lot of it?"],
 ];
 
-const day = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "long", timeZone: "UTC" });
 const many = (n: number) => n.toLocaleString("en-IN");
 
-function Row({ row, place }: { row: RankRow; place: number }) {
+function Row({ row, place, buyAt }: { row: RankRow; place: number; buyAt: number }) {
   const v = VERDICTS[row.verdict];
-  const why = reasons(row).slice(0, 2).join(" · ");
+  const why = reasons(row, buyAt);
   return (
     <div className="row-bleed row-hover flex items-center gap-2">
       <span className="num w-9 shrink-0 text-sm text-muted-foreground">{place}</span>
@@ -60,7 +55,7 @@ function Row({ row, place }: { row: RankRow; place: number }) {
               <div className="num text-sm text-muted-foreground">{row.score}</div>
             </div>
             <div className="hidden lg:grid shrink-0 grid-cols-[320px_150px_56px_110px] items-center gap-6">
-              <span className="truncate text-sm text-muted-foreground" title={reasons(row).join(" · ")}>
+              <span className="truncate text-sm text-muted-foreground" title={why}>
                 {why}
               </span>
               <span className="flex items-center gap-3">
@@ -81,19 +76,11 @@ function Row({ row, place }: { row: RankRow; place: number }) {
 }
 
 export default function RankingsPage() {
-  const [data, setData] = useState<Ranking | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const { data, at, late, failed, retry } = useEveryMinute(getRanking);
   const [view, setView] = useState<"all" | Verdict>("all");
   const [large, setLarge] = useState(false);
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(ROWS);
-  useEffect(() => {
-    setFailed(false);
-    getRanking()
-      .then(setData)
-      .catch(() => setFailed(true));
-  }, [attempt]);
   // A new list starts from its top again.
   const list = `${view} ${large} ${query}`;
   const [was, setWas] = useState(list);
@@ -111,43 +98,43 @@ export default function RankingsPage() {
         (!large || r.pcr !== null) &&
         (!words || r.symbol.toLowerCase().startsWith(words) || companyName(r.symbol).toLowerCase().includes(words)),
     );
-    // The strongest avoid first.
-    return view === "avoid" ? out.reverse() : out;
+    // The strongest sell first.
+    return view === "sell" ? out.reverse() : out;
   }, [data, view, large, words]);
   const total = data?.rows.length ?? 0;
   const counts = useMemo(() => {
-    const n = { buy: 0, hold: 0, avoid: 0 };
+    const n = { buy: 0, hold: 0, sell: 0 };
     for (const r of data?.rows ?? []) n[r.verdict]++;
     return n;
   }, [data]);
 
   return (
     <Page>
-      <PageTitle sub="Every NSE stock, from the strongest buy to the strongest avoid. A rule works it out, so it can be wrong. Use it to practise, not as investment advice.">
+      <PageTitle sub="Every NSE stock, from the best to buy to the first to sell. It can be wrong, so use it to practise, not as investment advice.">
         Stock rankings
       </PageTitle>
 
-      {failed && !data ? (
-        <LoadError what="the rankings" onRetry={() => setAttempt((n) => n + 1)} />
+      {failed ? (
+        <LoadError what="the rankings" onRetry={retry} />
       ) : (
         <>
           <dl className="grid grid-cols-3 gap-4 md:max-w-xl">
-            {(["buy", "hold", "avoid"] as const).map((k) => (
+            {(["buy", "hold", "sell"] as const).map((k) => (
               <div key={k}>
                 <dt className={cn("text-sm font-semibold", VERDICTS[k].cls)}>{VERDICTS[k].label}</dt>
                 <dd>{data ? <span className="num block text-2xl font-semibold">{many(counts[k])}</span> : <SkeletonText className="num text-2xl font-semibold" bar="w-16" />}</dd>
               </div>
             ))}
           </dl>
-          {data ? (
+          {data && at ? (
             <p className="mt-3 h-10 text-sm text-muted-foreground line-clamp-2">
-              Prices at the close on {day(data.date)}.{" "}
+              {checked(data, at, late)}{" "}
               {data.mood !== null && (
                 <>
                   <Link href="/sentiment" className="text-foreground underline underline-offset-4">
                     Market mood
                   </Link>{" "}
-                  is {data.mood}, {marketLabel(data.mood).toLowerCase()}, so a buy needs {data.buyAt} or more.
+                  is {data.mood}, {marketLabel(data.mood).toLowerCase()}.
                 </>
               )}
             </p>
@@ -164,7 +151,7 @@ export default function RankingsPage() {
                 { value: "all", label: "All" },
                 { value: "buy", label: "Buy" },
                 { value: "hold", label: "Hold" },
-                { value: "avoid", label: "Avoid" },
+                { value: "sell", label: "Sell" },
               ]}
             />
             <div className="flex items-center gap-3 md:ml-auto">
@@ -196,7 +183,7 @@ export default function RankingsPage() {
             ) : rows.length ? (
               <>
                 {rows.slice(0, shown).map((r) => (
-                  <Row key={r.symbol} row={r} place={view === "avoid" ? total - r.rank + 1 : r.rank} />
+                  <Row key={r.symbol} row={r} buyAt={data.buyAt} place={view === "sell" ? total - r.rank + 1 : r.rank} />
                 ))}
                 {rows.length > shown && (
                   <div className="mt-6 text-center">
@@ -215,7 +202,7 @@ export default function RankingsPage() {
           </div>
 
           {data && (
-            <Section title="How the score works" className="mt-14 max-w-2xl">
+            <Section title="How we decide" className="mt-14 max-w-2xl">
               <ul className="divide-y divide-border">
                 {MADE_OF.map(([name, weight, note]) => (
                   <li key={name} className="flex items-baseline justify-between gap-4 py-3">
@@ -227,10 +214,17 @@ export default function RankingsPage() {
                   </li>
                 ))}
               </ul>
-              <p className="mt-4 text-sm text-muted-foreground">
-                A reading we don&apos;t have counts as neutral. 40 or less is an avoid. Stocks with under ₹1 crore of trading a day are never a buy, since
-                they&apos;re hard to sell again. It doesn&apos;t look at a company&apos;s profits, debt or price against earnings.
-              </p>
+              <div className="mt-4 space-y-3 text-sm text-muted-foreground">
+                <p>
+                  Together these make a score out of 100. {data.buyAt} or more can be a buy, and {SELL_AT} or less is a sell. When the whole market is
+                  nervous, a buy needs a higher score.
+                </p>
+                <p>
+                  Then we look at the price chart. If the price is falling, or went up too fast, we say hold and wait, even with a high score. Stocks that few
+                  people trade are never a buy, because they&apos;re hard to sell again.
+                </p>
+                <p>Prices are checked every minute while the market is open, and news every 10 minutes. We don&apos;t look at a company&apos;s profits or debt.</p>
+              </div>
               {data.missing.length > 0 && <p className="mt-3 text-sm text-muted-foreground">Not loaded this time, so counted as neutral: {data.missing.join(", ")}.</p>}
             </Section>
           )}

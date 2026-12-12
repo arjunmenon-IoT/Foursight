@@ -1,8 +1,9 @@
 /**
  * Whole-market files for the ranking: one download covers every stock, so ranking them all
- * takes about fifteen requests, not thousands. Server only. Nothing here is cached: several
- * files are over Next.js's 2 MB limit, so rank.ts caches the finished ranking instead.
+ * takes a few requests, not thousands. Server only. Only finished days are cached here: some of
+ * the other files are over Next.js's 2 MB limit, so rank.ts caches what it makes of them.
  */
+import { unstable_cache } from "next/cache";
 import { inflateRawSync } from "node:zlib";
 import { tradingDay } from "../market-hours";
 import { HEADERS, istDate, parseRss } from "./sources";
@@ -34,25 +35,97 @@ const dmy = (d: string) => d.slice(8) + d.slice(5, 7) + d.slice(0, 4);
 // Ordinary shares, those settled trade by trade, and small companies' shares.
 const SERIES = new Set(["EQ", "BE", "BZ", "SM", "ST"]);
 
-export type DayPrice = { close: number; prev: number; crore: number };
-export type DayPrices = { date: string; rows: Map<string, DayPrice> };
+/** One stock's finished day: symbol, open, high, low, close, previous close, shares, ₹ crore. */
+export type DayRow = [string, number, number, number, number, number, number, number];
 
-/** Every stock's prices for the last trading day on or before `from` that NSE has published. */
-export async function dayPrices(from: number): Promise<DayPrices> {
-  for (let back = 0; back < 10; back++) {
-    const date = iso(from - back * DAY);
-    if (!tradingDay(date)) continue;
+/**
+ * Every stock's prices on one day, or null when there's no file (a holiday, or not out yet).
+ * A finished day never changes, so it's kept for good and only new days are downloaded.
+ */
+async function day(date: string): Promise<DayRow[] | null> {
+  const load = async () => {
     const res = await get(`${ARCHIVE}/products/content/sec_bhavdata_full_${dmy(date)}.csv`);
-    if (res.status === 404) continue;
+    // Throwing keeps "not out yet" from being remembered.
+    if (res.status === 404) throw new Error("none");
     if (!res.ok) throw new Error(`NSE prices answered ${res.status}`);
-    const rows = new Map<string, DayPrice>();
-    for (const r of csv(await res.text()).slice(1)) {
-      const close = Number(r[8]);
-      if (SERIES.has(r[1]) && close > 0) rows.set(r[0], { close, prev: Number(r[3]), crore: Number(r[11]) / 100 });
-    }
-    if (rows.size > 500) return { date, rows };
+    const rows = csv(await res.text())
+      .slice(1)
+      .filter((r) => SERIES.has(r[1]) && Number(r[8]) > 0)
+      .map((r): DayRow => [r[0], Number(r[4]), Number(r[5]), Number(r[6]), Number(r[8]), Number(r[3]), Number(r[10]), Number(r[11]) / 100]);
+    if (rows.length < 500) throw new Error("NSE price file is cut short");
+    return rows;
+  };
+  try {
+    return await unstable_cache(load, ["nse-day-v1", date], { revalidate: false })();
+  } catch (e) {
+    if (e instanceof Error && e.message === "none") return null;
+    throw e;
   }
-  throw new Error("No recent NSE price file");
+}
+
+/** Every trading day's prices from `from` until `to`, oldest first. */
+export async function history(from: number, to: number): Promise<{ date: string; rows: DayRow[] }[]> {
+  const dates: string[] = [];
+  for (let t = from; t <= to; t += DAY) if (tradingDay(iso(t))) dates.push(iso(t));
+  const out: ({ date: string; rows: DayRow[] } | null)[] = dates.map(() => null);
+  let next = 0;
+  let failed = 0;
+  const work = async () => {
+    for (let i = next++; i < dates.length; i = next++) {
+      const rows = await day(dates[i]).catch(() => {
+        failed++;
+        return null;
+      });
+      if (rows) out[i] = { date: dates[i], rows };
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, work));
+  // One lost day hardly moves an average; more than that and the numbers would be wrong.
+  if (failed > 2) throw new Error(`${failed} NSE price files didn't load`);
+  return out.filter((x) => x !== null);
+}
+
+export type Live = {
+  date: string;
+  time: number;
+  prices: Map<string, { last: number; changePct: number; volume: number; crore: number }>;
+  /** How many more contracts are open than yesterday, in percent. Null when it didn't load. */
+  oi: Map<string, number> | null;
+};
+
+/** "11-Dec-2026 15:45:12", in India, as an instant and a date. */
+function stamp(s: unknown) {
+  const time = Date.parse(`${String(s).replace(/-/g, " ")} GMT+0530`);
+  if (Number.isNaN(time)) throw new Error("No time on NSE's live prices");
+  return { time, date: iso(time + 330 * 60_000) };
+}
+
+/** Every stock's price right now, and the open contracts on those with futures. Two requests. */
+export async function live(): Promise<Live> {
+  const url = "https://www.nseindia.com/api/live-analysis-";
+  const [traded, open] = await Promise.all([
+    must(`${url}stocksTraded`).then((r) => r.json()),
+    must(`${url}oi-spurts-underlyings`)
+      .then((r) => r.json())
+      .catch(() => null),
+  ]);
+  const { time, date } = stamp(traded?.timestamp ?? traded?.total?.timestamp);
+  const prices: Live["prices"] = new Map();
+  for (const r of traded?.total?.data ?? []) {
+    const last = Number(r?.lastPrice);
+    const volume = Number(r?.totalTradedVolumecsv);
+    if (SERIES.has(r?.series) && last > 0 && volume > 0) {
+      prices.set(String(r.symbol), { last, changePct: Number(r.pchange) || 0, volume, crore: Number(r.totalTradedValuecsv) / 1e7 });
+    }
+  }
+  if (!prices.size) throw new Error("NSE's live prices are empty");
+  let oi: Live["oi"] = null;
+  // Yesterday's open contracts say nothing about today's prices.
+  if (Array.isArray(open?.data) && stamp(open.timestamp).date === date) {
+    oi = new Map();
+    for (const r of open.data) if (Number(r?.prevOI) > 0) oi.set(String(r.symbol), (100 * Number(r.changeInOI)) / Number(r.prevOI));
+  }
+  return { date, time, prices, oi };
 }
 
 /** Each stock's high and low over the past year, adjusted for splits and bonuses. */
@@ -105,10 +178,19 @@ const nse = async (path: string): Promise<any[]> => {
   return d;
 };
 
-/** Stocks whose price was reset since `from` (split, bonus, rights, demerger), so old and new prices don't compare. */
+/**
+ * "SYMBOL 2026-11-30" for each day a stock's price was reset (split, bonus, rights, demerger), so
+ * the prices before it can be brought in line.
+ */
 export async function resets(from: number, to: number): Promise<Set<string>> {
   const rows = await nse(`corporates-corporateActions?index=equities&from_date=${istDate(from)}&to_date=${istDate(to)}`);
-  return new Set(rows.filter((r) => /split|sub-?division|bonus|rights|demerger|consolidation|arrangement|capital reduction/i.test(String(r?.subject))).map((r) => String(r.symbol)));
+  const out = new Set<string>();
+  for (const r of rows) {
+    if (!/split|sub-?division|bonus|rights|demerger|consolidation|arrangement|capital reduction/i.test(String(r?.subject))) continue;
+    const t = Date.parse(`${String(r.exDate).replace(/-/g, " ")} UTC`);
+    if (t) out.add(`${r.symbol} ${iso(t)}`);
+  }
+  return out;
 }
 
 export type Told = { symbol: string; tone: Tone; title: string };

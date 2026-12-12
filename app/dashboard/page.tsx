@@ -109,7 +109,7 @@ export default function DashboardPage() {
               <MoodLine />
               <Link href="/rankings" className="row-hover row-bleed flex h-12 items-center gap-2">
                 <span className="text-muted-foreground">Stock rankings</span>
-                <span className="font-semibold">What to buy and avoid</span>
+                <span className="font-semibold">What to buy and sell</span>
                 <ArrowUpRight aria-hidden className="ml-auto h-4 w-4 text-muted-foreground" />
               </Link>
             </div>

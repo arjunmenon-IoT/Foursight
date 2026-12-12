@@ -79,7 +79,7 @@ const PAGES: [string, string, string][] = [
   ["Explore NSE stocks", "/stocks", "Every stock Foursight lists, by symbol"],
   ["Top movers", "/topmovers", "Today's biggest gainers and losers on the NSE"],
   ["Market mood", "/sentiment", "How fearful or greedy the Indian market looks today, and why"],
-  ["Stock rankings", "/rankings", "Every NSE stock ranked from strongest buy to strongest avoid by a fixed rule, for practice"],
+  ["Stock rankings", "/rankings", "Every NSE stock rated buy, hold or sell by a fixed rule, checked every minute, for practice"],
   ...INDICES.map((i): [string, string, string] => [i.name, `/indices/${i.slug}`, `Live ${i.full} level and chart`]),
   ["Start trading", "/dashboard", `Practise with ${START_CASH} of virtual money, no sign-up`],
   ["Credits", "/credits", "Data sources and open-source credits"],

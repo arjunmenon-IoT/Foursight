@@ -26,14 +26,14 @@ export function StockSentiment({ symbol }: { symbol: string }) {
 
   if (mood === null) {
     return (
-      <Section title="Sentiment">
+      <Section title="News and options">
         <p className="text-muted-foreground py-4">News and filings for {symbol} aren&apos;t loading right now.</p>
       </Section>
     );
   }
   const o = mood?.options;
   return (
-    <Section title="Sentiment">
+    <Section title="News and options">
       {mood ? (
         <>
           <div className="flex items-baseline justify-between gap-4 text-lg font-semibold">

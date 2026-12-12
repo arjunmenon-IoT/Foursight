@@ -11,7 +11,7 @@ import axios from "axios";
 
 import { API_URL } from "./config";
 import type { MarketMood, StockMood } from "./sentiment/score";
-import type { Ranking } from "./sentiment/rank-score";
+import type { Ranking, StockCheck } from "./sentiment/rank-score";
 import { fill, readAccount, updateAccount } from "./local-account";
 import { marketOpen, nextOpen } from "./market-hours";
 export { API_URL };
@@ -222,6 +222,11 @@ export async function getStockMood(symbol: string): Promise<StockMood> {
 
 export async function getRanking(): Promise<Ranking> {
   return (await axios.get("/api/sentiment/ranking")).data;
+}
+
+/** Buy, hold or sell for one stock. */
+export async function getVerdict(symbol: string): Promise<StockCheck> {
+  return (await axios.get(`/api/sentiment/verdict/${encodeURIComponent(symbol)}`)).data;
 }
 
 /* ─── Prices for the account ──────────────────────────────────────────── */

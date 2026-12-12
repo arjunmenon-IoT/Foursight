@@ -36,6 +36,7 @@ import { YourPosition } from "./parts/YourPosition";
 import { WaitingNote } from "@/app/portfolio/WaitingOrders";
 import { PastYear, PastYearSkeleton } from "./parts/PastYear";
 import { StockSentiment } from "./parts/StockSentiment";
+import { VerdictCard } from "@/app/components/sentiment/verdict";
 import { AppBar } from "@/app/components/ds/AppBar";
 
 export const runtime = "edge";
@@ -270,6 +271,7 @@ export default function StockPage({ params }: { params: Promise<{ symbol: string
           <div className="mt-14 flex flex-col gap-14">
             <WaitingNote symbol={symbol} className="rounded-2xl bg-muted px-4 py-3" />
             <YourPosition symbol={symbol} quote={quote} />
+            <VerdictCard key={`verdict ${symbol}`} symbol={symbol} />
             <Section title="Today">
               {quote ? (
                 <div className="mb-6">
@@ -316,7 +318,7 @@ export default function StockPage({ params }: { params: Promise<{ symbol: string
               <Depth symbol={symbol} hold="depth" />
             </Section>
 
-            <StockSentiment key={symbol} symbol={symbol} />
+            <StockSentiment key={`news ${symbol}`} symbol={symbol} />
           </div>
         </div>
 

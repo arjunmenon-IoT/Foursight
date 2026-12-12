@@ -175,7 +175,7 @@ function AccountMenu() {
           </Link>
           <Link role="menuitem" href="/rankings" className={item}>
             {icon(ListOrdered)}
-            {text("Stock rankings", "What to buy and what to avoid")}
+            {text("Stock rankings", "What to buy and what to sell")}
           </Link>
           <Link role="menuitem" href="/sentiment" className={item}>
             {icon(Gauge)}
